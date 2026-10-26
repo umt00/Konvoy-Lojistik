@@ -1,0 +1,9 @@
+{
+  "name": "konvoy-dev-login",
+  "private": true,
+  "type": "module",
+  "description": "Geçici giriş ekranı şablonu (derleme yok). Testler: node --test",
+  "scripts": {
+    "test": "node --test"
+  }
+}
