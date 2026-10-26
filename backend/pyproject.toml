@@ -53,3 +53,7 @@ addopts = "-ra --strict-markers"
 markers = [
     "integration: requires a real SQL Server instance (DATABASE_URL)",
 ]
+
+[[tool.mypy.overrides]]
+module = "pyodbc"
+ignore_missing_imports = true  # wheel ships pyodbc.pyi without py.typed
