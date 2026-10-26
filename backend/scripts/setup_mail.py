@@ -174,10 +174,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="E-posta (2FA kodları) ayarını kurar.")
     parser.add_argument("--preset", choices=["gmail", "mailpit"], default="gmail")
     parser.add_argument("--email", help="Gmail adresi (verilmezse sorulur).")
+    parser.add_argument(
+        "--env-file",
+        type=Path,
+        default=ENV_FILE,
+        help="Yazılacak ayar dosyası (varsayılan: repo kökündeki .env; ortak ortamda "
+        "deploy/.env.shared).",
+    )
     args = parser.parse_args(argv)
     if args.preset == "mailpit":
-        return setup_mailpit()
-    return setup_gmail(args.email)
+        return setup_mailpit(args.env_file)
+    return setup_gmail(args.email, env_path=args.env_file)
 
 
 if __name__ == "__main__":

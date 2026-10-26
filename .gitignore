@@ -25,3 +25,8 @@ dist/
 
 # Local DB volumes
 mssql-data/
+
+# Ortak ortam kiti: şablon repoda kalır, gerçek ayar ve yedekler girmez
+!deploy/.env.shared.example
+deploy/.env.shared
+deploy/backups/
