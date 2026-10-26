@@ -24,6 +24,7 @@ from app.core.db import get_engine
 from app.core.security import hash_password
 from app.main import create_app
 from app.models import Tenant, User
+from tests.db_guard import unsafe_test_database
 
 TEST_PASSWORD = "Test-Parola-123!"
 
@@ -39,9 +40,14 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 def settings() -> Settings:
     get_settings.cache_clear()
     try:
-        return get_settings()
+        loaded = get_settings()
     except Exception as exc:  # eksik DATABASE_URL gibi ayar sorunları
         pytest.skip(f"Ayarlar okunamadı: {type(exc).__name__}")
+    # Ortak veriyi korur: ortak sunucuda yalnızca *_test veritabanına izin verilir.
+    problem = unsafe_test_database(loaded.database_url.get_secret_value())
+    if problem:
+        pytest.fail(problem, pytrace=False)
+    return loaded
 
 
 @pytest.fixture(scope="session")
