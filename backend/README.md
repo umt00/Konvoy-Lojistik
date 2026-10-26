@@ -151,6 +151,13 @@ scripts/test.sh                    # hepsi; entegrasyon testleri gerçek SQL Ser
 ```
 
 Testlerde gerçek e-posta GİTMEZ (sahte gönderici) ve `JWT_SECRET` her çalışmada rastgele üretilir.
+
+**Test veritabanı:** entegrasyon testleri gerçek SQL Server'a yazar; geliştirme/ortak veriye dokunmasın diye
+`.env` içinde `TEST_DATABASE_URL` (ör. `.../ftl_test`) verilir. Kurulum (bir kez):
+```bash
+DATABASE_URL="<DATABASE_URL değerinde /ftl yerine /ftl_test>" backend/scripts/migrate.sh
+```
+Sunucu bu bilgisayar değilse ve veritabanı adı `_test` ile bitmiyorsa testler **reddedilir** (`tests/db_guard.py`).
 Kalite kapısı (PR'dan önce): `uv run ruff check`, `uv run mypy`, `scripts/test.sh`.
 macOS'ta `uv` komutu `.python-version` (3.12) pyenv'de kurulu değilse hata verir: `pyenv install 3.12`.
 
