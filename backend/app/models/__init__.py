@@ -1,8 +1,9 @@
 """ORM modelleri. Yeni model eklendiğinde buradan da dışa aktarılır (Base.metadata dolsun diye)."""
 
+from app.models.account_token import AccountToken
 from app.models.base import Base, TenantOwned
 from app.models.login_code import LoginCode
 from app.models.tenant import Tenant
 from app.models.user import User
 
-__all__ = ["Base", "LoginCode", "Tenant", "TenantOwned", "User"]
+__all__ = ["AccountToken", "Base", "LoginCode", "Tenant", "TenantOwned", "User"]

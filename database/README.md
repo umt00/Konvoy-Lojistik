@@ -84,11 +84,11 @@ Migration dosyaları ortamdan bağımsızdır: içlerinde sunucu adı, veritaban
 2. **Bağlantıyı ortam değişkeniyle ver**, dosyaya yazma: `DATABASE_URL=mssql+pyodbc://kullanici:sifre@sunucu:1433/ftl?driver=ODBC+Driver+18+for+SQL+Server` (şifredeki özel karakterler `%40` gibi kodlanır). Sunucuda geçerli sertifika varsa `TrustServerCertificate` kullanma.
 3. **Tabloları kur:** `python scripts/migrate.py --no-create-db`. Önce `--status` ile ne uygulanacağına bak.
 4. **Yerelden veri taşıma:** Şema migration'la kurulur; veri gerekiyorsa `BACKUP DATABASE ... TO DISK` / `RESTORE` ya da `bcp` kullanılır. Migration'ı elle düzenleme.
-5. **Canlıya çıkmadan önce (yapılacak):** Uygulama `sa` ile bağlanmamalı. Yalnızca `ftl` içinde okuma/yazma yetkili ayrı bir veritabanı hesabı açılacak (yeni migration, `008`). Docker Compose yalnızca yerel geliştirme içindir; prod'da SQL Server ayrı kurulur.
+5. **Canlıya çıkmadan önce (yapılacak):** Uygulama `sa` ile bağlanmamalı. Yalnızca `ftl` içinde okuma/yazma yetkili ayrı bir veritabanı hesabı açılacak (**008 ile rol hazır; hesap `scripts/create_db_user.py` ile açılır**, bkz. `deploy/README.md`). Docker Compose yalnızca yerel geliştirme içindir; prod'da SQL Server ayrı kurulur.
 
 ## Ortak ortam
 
-Herkesin yerel DB'si birbirinden bağımsızdır. Demo ve eşzamanlılık testleri (AT-03/04) için ekipte **tek bir kanonik SQL Server** (x86 makine / uzak sunucu) önerilir (OQ-10). Ona bağlanmak için `.env`'e `MSSQL_HOST` ve `MSSQL_PORT` yazılır; `migrate.sh` aynen çalışır.
+**Ortak ortam kuruldu:** herkesin aynı veritabanını kullanması için `deploy/` klasörüne bakın (`deploy/README.md`). Yerel DB'ler yine birbirinden bağımsızdır. Demo ve eşzamanlılık testleri (AT-03/04) için ekipte **tek bir kanonik SQL Server** (x86 makine / uzak sunucu) önerilir (OQ-10). Ona bağlanmak için `.env`'e `MSSQL_HOST` ve `MSSQL_PORT` yazılır; `migrate.sh` aynen çalışır.
 
 ## Migration listesi
 
@@ -101,3 +101,5 @@ Herkesin yerel DB'si birbirinden bağımsızdır. Demo ve eşzamanlılık testle
 | 005_document_counters.sql | Sefer/fatura iç numarası sayacı (OQ-12) |
 | 006_invoice_item_job_consistency.sql | Fatura satırındaki `job_id`, irsaliyenin seferiyle aynı olmak zorunda |
 | 007_login_codes.sql | 2 adımlı doğrulama kodları (HMAC özeti, ömür, deneme sayısı, tek aktif kod) |
+| 008_app_runtime_role.sql | Uygulamanın KISITLI rolü (`app_runtime`): okuma/ekleme/güncelleme/prosedür; silme, şema değiştirme, migration defterine yazma YOK |
+| 009_account_tokens.sql | Davet ve parola sıfırlama bağlantıları (tek kullanımlık, yalnızca HMAC özeti saklanır, kullanıcı+amaç başına tek aktif kayıt) |

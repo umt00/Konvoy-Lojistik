@@ -66,6 +66,18 @@ class Settings(BaseSettings):
     # Bir kullanıcıya son 1 saatte gönderilebilecek en fazla kod (e-posta yağdırmayı engeller).
     mfa_max_codes_per_hour: int = 5
 
+    # --- Davet ve parola sıfırlama bağlantıları ---
+    # Bağlantıların kuracağı ekran adresi (ör. https://konvoy.ornek.com ya da http://10.1.2.3:5173).
+    # Anahtar adresin # (parça) kısmında taşınır; böylece sunucu günlüklerine ve Referer başlığına
+    # düşmez.
+    app_public_url: str = "http://localhost:5173"
+    invite_ttl_hours: int = 48
+    reset_ttl_minutes: int = 30
+    # Aynı kullanıcıya aynı amaçla iki bağlantı arası bekleme ve saatlik üst sınır (e-posta
+    # yağdırmayı engeller).
+    account_token_cooldown_seconds: int = 60
+    account_token_max_per_hour: int = 5
+
     # --- E-posta (SMTP). Gmail: smtp.gmail.com, 587, starttls, uygulama şifresi ---
     smtp_host: str = ""
     smtp_port: int = 587
@@ -99,6 +111,10 @@ class Settings(BaseSettings):
         "mfa_max_attempts",
         "mfa_resend_cooldown_seconds",
         "mfa_max_codes_per_hour",
+        "invite_ttl_hours",
+        "reset_ttl_minutes",
+        "account_token_cooldown_seconds",
+        "account_token_max_per_hour",
         "smtp_port",
     )
     @classmethod
@@ -106,6 +122,24 @@ class Settings(BaseSettings):
         if value < 1:
             raise ValueError("Bu ayar en az 1 olmalı.")
         return value
+
+    @field_validator("app_public_url")
+    @classmethod
+    def public_url_must_be_a_plain_http_address(cls, value: str) -> str:
+        """Sonundaki / atılır; yol/sorgu/parça içermeyen düz bir http(s) adresi olmalı."""
+        cleaned = value.strip().rstrip("/")
+        if not cleaned.startswith(("http://", "https://")) or any(c in cleaned for c in "?#"):
+            raise ValueError(
+                "APP_PUBLIC_URL http:// veya https:// ile başlayan düz bir adres olmalı."
+            )
+        return cleaned
+
+    @model_validator(mode="after")
+    def check_public_url_in_prod(self) -> Self:
+        """Canlıda bağlantılar (içlerinde parola belirleme anahtarı var) yalnızca HTTPS olabilir."""
+        if self.app_env == "prod" and not self.app_public_url.startswith("https://"):
+            raise ValueError("Prod ortamında APP_PUBLIC_URL https:// ile başlamalı.")
+        return self
 
     @model_validator(mode="after")
     def check_mfa_requirements(self) -> Self:

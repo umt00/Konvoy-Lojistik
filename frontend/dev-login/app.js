@@ -10,12 +10,13 @@
 //  * Token adres satırına ve log'a yazılmaz.
 
 import {
-  DEFAULT_API,
   checkCode,
   checkCredentials,
+  checkNewPassword,
   createApiClient,
   errorText,
   formatDuration,
+  parseLinkFragment,
 } from "./api.js";
 
 // Sunucudaki MFA_MAX_ATTEMPTS (5) ile aynı: yanlış denemeler yanınca kod ölür, yeniden giriş gerekir.
@@ -26,18 +27,26 @@ const ROLE_LABELS = { ADMIN: "Yönetici", OPERATOR: "Operatör", FINANCE: "Finan
 
 const $ = (id) => document.getElementById(id);
 
-// `?api=` ile farklı bir backend adresi verilebilir, ama yalnızca YEREL adreslere izin veriyoruz:
-// kötü niyetli bir bağlantı giriş bilgilerinizi başka bir sunucuya yönlendiremesin.
+// API adresi: ekranla AYNI makinede olduğu varsayılır, böylece ekibin sunucuya kendi bilgisayarından
+// (ör. http://10.1.2.3:5173) girdiğinde ekran da http://10.1.2.3:8000 adresine bağlanır.
+//  * Sayfa standart portta (80/443) açıldıysa (ters vekilin arkasında, ör. https://ornek.com) API
+//    AYNI kökendedir ve /api/... yoluyla ulaşılır.
+//  * `?api=` ile adres elle verilebilir, ama YALNIZCA bu sayfayla aynı makine adına (ya da localhost'a):
+//    kötü niyetli bir bağlantı giriş bilgilerinizi başka bir sunucuya yönlendiremesin.
 function resolveApiBase() {
+  const sameHost =
+    location.port === ""
+      ? location.origin
+      : `${location.protocol}//${location.hostname}:8000`;
   const raw = new URLSearchParams(location.search).get("api");
-  if (!raw) return DEFAULT_API;
+  if (!raw) return sameHost;
   try {
     const url = new URL(raw);
-    if (["localhost", "127.0.0.1"].includes(url.hostname)) return url.origin;
+    if (["localhost", "127.0.0.1", location.hostname].includes(url.hostname)) return url.origin;
   } catch {
     // geçersiz adres: varsayılana dön
   }
-  return DEFAULT_API;
+  return sameHost;
 }
 
 const api = createApiClient({ baseUrl: resolveApiBase() });
@@ -52,6 +61,7 @@ function freshState() {
     attempts: 0, // yanlış kod sayısı
     accessToken: null,
     timer: null,
+    link: null, // e-postadaki bağlantıdan gelen { kind: "invite" | "reset", token }
   };
 }
 const state = freshState();
@@ -72,6 +82,8 @@ function clearNotice() {
 function showView(name) {
   state.view = name;
   $("view-credentials").hidden = name !== "credentials";
+  $("view-forgot").hidden = name !== "forgot";
+  $("view-setpassword").hidden = name !== "setpassword";
   $("view-code").hidden = name !== "code";
   $("view-done").hidden = name !== "done";
   // Geri sayım yalnızca kod ekranında çalışır.
@@ -100,6 +112,8 @@ async function guarded(buttonId, work) {
 function backToStart(message, kind) {
   Object.assign(state, freshState(), { timer: state.timer });
   $("password").value = "";
+  $("new-password").value = "";
+  $("new-password-confirm").value = "";
   $("code").value = "";
   showView("credentials");
   clearNotice();
@@ -217,6 +231,55 @@ async function onResend() {
   });
 }
 
+// "Parolamı unuttum": hesap olsun olmasın sunucu aynı yanıtı verir; biz de aynısını gösteririz.
+function openForgot() {
+  clearNotice();
+  $("forgot-email").value = $("email").value.trim();
+  showView("forgot");
+  $("forgot-email").focus();
+}
+
+async function onForgot(event) {
+  event.preventDefault();
+  clearNotice();
+  const email = $("forgot-email").value.trim();
+  if (!email.includes("@")) return showNotice("Geçerli bir e-posta adresi yazın.", "error");
+  await guarded("btn-forgot", async () => {
+    const result = await api.forgotPassword(email);
+    if (!result.ok) return showNotice(errorText(result.error), "error");
+    showNotice(result.data.message, "info");
+  });
+}
+
+// Davet ya da sıfırlama bağlantısından açıldıysa parola belirleme ekranı.
+function openSetPassword(link) {
+  state.link = link;
+  const invite = link.kind === "invite";
+  $("setpassword-step").textContent = invite ? "Hesabını etkinleştir" : "Yeni parola belirle";
+  $("setpassword-hint").textContent = invite
+    ? "Davetiniz geçerli. Kendi parolanızı belirleyin; bunu yöneticiniz de bilmez."
+    : "Yeni parolanızı belirleyin.";
+  showView("setpassword");
+  $("new-password").focus();
+}
+
+async function onSetPassword(event) {
+  event.preventDefault();
+  clearNotice();
+  const password = $("new-password").value;
+  const problem = checkNewPassword(password, $("new-password-confirm").value);
+  if (problem) return showNotice(problem, "error");
+
+  await guarded("btn-setpassword", async () => {
+    const call = state.link.kind === "invite" ? api.acceptInvite : api.resetPassword;
+    const result = await call(state.link.token, password);
+    $("new-password").value = "";
+    $("new-password-confirm").value = "";
+    if (!result.ok) return showNotice(errorText(result.error), "error");
+    backToStart("Parola belirlendi. Şimdi e-posta ve yeni parolanızla giriş yapabilirsiniz.", "success");
+  });
+}
+
 async function onMe() {
   await guarded("btn-me", async () => {
     const result = await api.me(state.accessToken);
@@ -242,7 +305,18 @@ $("form-credentials").addEventListener("submit", onCredentials);
 $("form-code").addEventListener("submit", onCode);
 $("btn-resend").addEventListener("click", onResend);
 $("btn-back").addEventListener("click", () => backToStart());
+$("btn-forgot-link").addEventListener("click", openForgot);
+$("btn-forgot-back").addEventListener("click", () => backToStart());
+$("form-forgot").addEventListener("submit", onForgot);
+$("btn-setpassword-back").addEventListener("click", () => backToStart());
+$("form-setpassword").addEventListener("submit", onSetPassword);
 $("btn-me").addEventListener("click", onMe);
 $("btn-copy").addEventListener("click", onCopy);
 $("btn-logout").addEventListener("click", () => backToStart("Çıkış yaptınız.", "info"));
-showView("credentials");
+
+// E-postadaki bağlantı: anahtar adres çubuğundaki parçada (#invite=... / #reset=...) gelir.
+// Okunur okunmaz adresten silinir (geçmişte, ekran görüntüsünde ve paylaşımda kalmasın).
+const link = parseLinkFragment(location.hash);
+if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+if (link) openSetPassword(link);
+else showView("credentials");

@@ -27,7 +27,7 @@
 <header>
   <div>
     <h1>ERD: FTL Platformu</h1>
-    <small>ftl veritabanı, 7 migration. Otomatik üretildi.</small>
+    <small>ftl veritabanı, 9 migration. Otomatik üretildi.</small>
   </div>
   <div class="tools">
     <button id="out" title="Uzaklaştır">−</button>
@@ -38,6 +38,7 @@
 </header>
 <div id="stage"><pre class="mermaid">
 erDiagram
+    users ||--o{ account_tokens : user_id
     transport_jobs |o--o{ expenses : job_id
     vehicles ||--o{ expenses : vehicle_id
     invoices ||--o{ invoice_items : invoice_id
@@ -61,6 +62,17 @@ erDiagram
     transport_jobs ||--o{ transport_notes : job_id
     users |o--o{ transport_notes : last_printed_by
     note_series ||--o{ transport_notes : series_id
+    account_tokens {
+        bigint id PK
+        bigint tenant_id FK
+        bigint user_id FK
+        nvarchar_20 purpose
+        char_64 token_hash
+        datetime2 expires_at
+        datetime2 consumed_at "null"
+        datetime2 created_at
+        bigint created_by FK "null"
+    }
     document_counters {
         bigint tenant_id PK,FK
         nvarchar_20 counter_type PK

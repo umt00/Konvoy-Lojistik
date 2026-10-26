@@ -1,0 +1,127 @@
+# ORTAK (paylaşımlı) ortam: ekibin aynı veritabanını ve API'yi kullanması için. Bir bilgisayarda ya da
+# bir sunucuda (VPS) AYNEN çalışır; taşımak = bu klasörü + ayar dosyasını yeni makineye götürmek.
+#
+# Yerel geliştirme için bu dosya DEĞİL, repo kökündeki docker-compose.yml kullanılır.
+# Ayarlar deploy/.env.shared dosyasından gelir (örnek: .env.shared.example). Komutlar için
+# `deploy/dc.sh` kullanın (doğru dosyaları kendisi verir). Ayrıntı: deploy/README.md.
+#
+# Güvenlik ilkeleri:
+#   * Veritabanının portu DIŞARIYA AÇILMAZ (yalnızca bu dosyadaki servisler konuşur).
+#   * API, `sa` ile değil KISITLI bir hesapla (ftl_app) bağlanır; tabloyu silemez/şemayı değiştiremez.
+#   * API ve ekran varsayılan olarak yalnızca bu bilgisayardan erişilir (127.0.0.1). Ekibe açmak
+#     için API_BIND / WEB_BIND ayarına VPN adresini yazın (0.0.0.0 yazmayın).
+name: konvoy-shared
+
+# Üç servis (migrate, api) AYNI imajı kullanır. İmajı yalnızca `migrate` DERLER; `api` onu kullanır.
+# (İkisi de derlemeye kalksa aynı imaj adına aynı anda yazıp çakışırlardı.) Canlıda hazır bir imaj
+# kaydı (registry) kullanılacaksa `build` bölümünü kaldırıp `image:` değerini oraya çevirin.
+x-api-image: &api-image
+  image: konvoy-api:${KONVOY_VERSION:-local}
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      # Developer sürümü yalnızca GELİŞTİRME/TEST içindir (lisans). Canlı kullanımda ücretsiz
+      # "Express" sürümünü (MSSQL_PID=Express, veritabanı en çok 10 GB) ya da lisanslı sürümü seçin.
+      MSSQL_PID: ${MSSQL_PID:-Developer}
+      MSSQL_SA_PASSWORD: ${DB_OWNER_PASSWORD:?DB_OWNER_PASSWORD tanımlı olmalı (deploy/.env.shared)}
+      MSSQL_COLLATION: Turkish_100_CI_AS
+      MSSQL_MEMORY_LIMIT_MB: ${DB_MEMORY_LIMIT_MB:-2048}
+    volumes:
+      - db-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    # `ports:` BİLİNÇLİ OLARAK YOK: veritabanı ağa açılmaz. Doğrudan erişim gerekirse
+    # `deploy/dc.sh exec db ...` ya da bir SSH tüneli kullanın (deploy/README.md).
+
+  # Tek seferlik iş: veritabanını oluşturur, migration'ları uygular, kısıtlı uygulama hesabını açar.
+  # Sahip hesabıyla (sa) çalışır. API ayağa kalkmadan ÖNCE başarıyla bitmek zorundadır.
+  migrate:
+    <<: *api-image
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: "no"
+    command: ["sh", "-c", "python scripts/migrate.py && python scripts/create_db_user.py"]
+    environment:
+      MSSQL_HOST: db
+      MSSQL_PORT: "1433"
+      MSSQL_DB: ftl
+      MSSQL_USER: sa
+      MSSQL_SA_PASSWORD: ${DB_OWNER_PASSWORD}
+      MSSQL_TRUST_SERVER_CERT: "yes"  # kapalı iç ağdaki konteynerler arası; dış dünyaya açılmaz
+      APP_DB_USER: ${APP_DB_USER:-ftl_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD tanımlı olmalı (deploy/.env.shared)}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *api-image
+    # İmaj `migrate` tarafından derlenir ve bitince hazırdır; dışarıdan çekmeye kalkma.
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      # local: Swagger (/docs) açık. Canlıda "prod": Swagger kapanır ve MFA kapatılamaz.
+      APP_ENV: ${APP_ENV:-local}
+      # Kısıtlı hesap. Parola yalnızca A-Z a-z 0-9 ! _ . - içerir (init.sh böyle üretir), bu yüzden
+      # adreste özel kodlama gerekmez.
+      DATABASE_URL: mssql+pyodbc://${APP_DB_USER:-ftl_app}:${APP_DB_PASSWORD}@db:1433/ftl?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET tanımlı olmalı (deploy/.env.shared)}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-480}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      # Davet ve parola sıfırlama e-postalarındaki bağlantıların adresi (ekranın adresi). Canlıda https://
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:5173}
+      MFA_ENABLED: ${MFA_ENABLED:-true}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Geçici giriş ekranı (frontend/dev-login). Gerçek ön yüz hazır olunca bu servis onunla değişir.
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    volumes:
+      - ../frontend/dev-login:/usr/share/nginx/html:ro
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-5173}:80"
+
+  # YALNIZCA sunucuda (VPS) alan adıyla otomatik HTTPS için: `dc.sh --profile proxy up -d`.
+  # Bu profilde api/web portları dışarı açılmaz, her şey 80/443 üzerinden Caddy'den geçer.
+  caddy:
+    profiles: ["proxy"]
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    environment:
+      # Varsayılan "localhost" yalnızca değişkenin boş kalmaması içindir (Compose, kapalı profildeki servisin
+      # değişkenlerini de okur). Sunucuda deploy/.env.shared içine gerçek alan adını yazın.
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - api
+      - web
+
+volumes:
+  db-data:
+  caddy-data:

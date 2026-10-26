@@ -1,0 +1,17 @@
+# Sunucuda (VPS) alan adıyla HTTPS için ters vekil. Yalnızca `proxy` profilinde çalışır.
+# SITE_ADDRESS (deploy/.env.shared) örn. konvoy.ornek.com: Caddy sertifikayı kendiliğinden alır/yeniler.
+# DNS'te bu alan adının sunucunun IP'sini göstermesi ve 80/443 portlarının açık olması gerekir.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# API ve Swagger
+	@api path /api/* /health /docs /docs/* /openapi.json
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	# Geri kalan her şey: ekran
+	handle {
+		reverse_proxy web:80
+	}
+}

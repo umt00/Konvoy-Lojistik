@@ -1,0 +1,19 @@
+# Docker yapı bağlamı repo köküdür (bkz. backend/Dockerfile). İmaja GİRMEMESİ gerekenler:
+# gizli dosyalar, sanal ortamlar, önbellekler, testler ve imajın kullanmadığı klasörler.
+.git
+.env
+.env.*
+**/.venv
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/node_modules
+backend/tests
+frontend
+docs
+product
+deploy
+backups
+database/docs
+database/seeds

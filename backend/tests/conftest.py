@@ -19,3 +19,14 @@ os.environ["JWT_SECRET"] = secrets.token_hex(32)
 # adımlı girişi sınar ve gerçek SMTP'ye ihtiyaç duymamalı; bu yüzden ortamda kapatılır.
 # MFA'yı sınayan testler kendi ayarlarını (mfa_enabled=True + sahte gönderici) açıkça kurar.
 os.environ["MFA_ENABLED"] = "false"
+
+# Otomatik testler, geliştirme/ortak verinin yanında değil AYRI bir test veritabanında çalışsın diye
+# TEST_DATABASE_URL (ortam değişkeni ya da .env) verilmişse DATABASE_URL'in yerine geçer. Ayarlar
+# tembel okunduğu için (ilk `get_settings()` çağrısında) bu atama zamanında yapılmış olur.
+# Ortak sunucuda `_test` ile bitmeyen veritabanını entegrasyon testleri reddeder
+# (tests/db_guard.py).
+from scripts.migrate import ENV_FILE, read_env_file
+
+_test_url = os.environ.get("TEST_DATABASE_URL") or read_env_file(ENV_FILE).get("TEST_DATABASE_URL")
+if _test_url:
+    os.environ["DATABASE_URL"] = _test_url

@@ -15,9 +15,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import case, exists, func, select, true, update
 from sqlalchemy.orm import Session
 
+from app.models.account_token import PURPOSE_INVITE, AccountToken
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.repositories.base import TenantRepository
@@ -46,6 +47,91 @@ class UserRepository(TenantRepository[User]):
         )
         row = self._session.execute(statement).one_or_none()
         return UserRecord(user=row[0], tenant_active=bool(row[1])) if row else None
+
+    def get(self, user_id: int) -> User | None:
+        """Kullanıcıyı getirir. Başka tenant'ınsa `None` (üst katman bunu 404 yapar)."""
+        return self._session.execute(
+            self._select().where(User.id == user_id)
+        ).scalar_one_or_none()
+
+    def create(
+        self,
+        *,
+        email: str,
+        full_name: str,
+        role: str,
+        password_hash: str,
+        is_active: bool,
+        created_by: int | None,
+    ) -> User:
+        """Yeni kullanıcı yazar (tenant bu repository'den gelir, dışarıdan verilemez)."""
+        user = User(
+            tenant_id=self._tenant_id,
+            email=email,
+            password_hash=password_hash,
+            full_name=full_name,
+            role=role,
+            is_active=is_active,
+            created_by=created_by,
+        )
+        self._session.add(user)
+        self._session.flush()
+        return user
+
+    def list_with_pending_invite(self) -> list[tuple[User, bool]]:
+        """Şirketin kullanıcıları + "bekleyen daveti var mı" bilgisi (e-postaya göre sıralı)."""
+        pending = case(
+            (
+                exists().where(
+                    AccountToken.user_id == User.id,
+                    AccountToken.purpose == PURPOSE_INVITE,
+                    AccountToken.consumed_at.is_(None),
+                ),
+                1,
+            ),
+            else_=0,
+        )
+        rows = self._session.execute(
+            self._select().add_columns(pending).order_by(User.email)
+        ).all()
+        return [(row[0], bool(row[1])) for row in rows]
+
+    def has_pending_invite(self, user_id: int) -> bool:
+        """Kullanıcının henüz kabul edilmemiş (iptal edilmemiş) bir daveti var mı?"""
+        found = self._session.execute(
+            select(func.count())
+            .select_from(AccountToken)
+            .where(
+                AccountToken.tenant_id == self._tenant_id,
+                AccountToken.user_id == user_id,
+                AccountToken.purpose == PURPOSE_INVITE,
+                AccountToken.consumed_at.is_(None),
+            )
+        ).scalar_one()
+        return bool(found)
+
+    def count_active_admins(self, *, exclude_user_id: int) -> int:
+        """`exclude_user_id` HARİÇ aktif yönetici sayısı ("son yöneticiyi kapatma" koruması)."""
+        return int(
+            self._session.execute(
+                select(func.count())
+                .select_from(User)
+                .where(
+                    User.tenant_id == self._tenant_id,
+                    User.role == "ADMIN",
+                    User.is_active == true(),  # SQL Server'da "IS 1" geçersiz; "= 1" yazılır
+                    User.id != exclude_user_id,
+                )
+            ).scalar_one()
+        )
+
+    def set_password(self, user: User, password_hash: str) -> None:
+        user.password_hash = password_hash
+        self._session.flush()
+
+    def set_active(self, user: User, active: bool) -> None:
+        user.is_active = active
+        self._session.flush()
 
     def touch_last_login(self, user_id: int, when: datetime) -> None:
         """Son giriş zamanını günceller (UTC, saat dilimsiz DATETIME2 olarak saklanır)."""
