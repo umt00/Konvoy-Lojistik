@@ -10,7 +10,6 @@
 //  * Token adres satırına ve log'a yazılmaz.
 
 import {
-  DEFAULT_API,
   checkCode,
   checkCredentials,
   createApiClient,
@@ -26,18 +25,26 @@ const ROLE_LABELS = { ADMIN: "Yönetici", OPERATOR: "Operatör", FINANCE: "Finan
 
 const $ = (id) => document.getElementById(id);
 
-// `?api=` ile farklı bir backend adresi verilebilir, ama yalnızca YEREL adreslere izin veriyoruz:
-// kötü niyetli bir bağlantı giriş bilgilerinizi başka bir sunucuya yönlendiremesin.
+// API adresi: ekranla AYNI makinede olduğu varsayılır, böylece ekibin sunucuya kendi bilgisayarından
+// (ör. http://10.1.2.3:5173) girdiğinde ekran da http://10.1.2.3:8000 adresine bağlanır.
+//  * Sayfa standart portta (80/443) açıldıysa (ters vekilin arkasında, ör. https://ornek.com) API
+//    AYNI kökendedir ve /api/... yoluyla ulaşılır.
+//  * `?api=` ile adres elle verilebilir, ama YALNIZCA bu sayfayla aynı makine adına (ya da localhost'a):
+//    kötü niyetli bir bağlantı giriş bilgilerinizi başka bir sunucuya yönlendiremesin.
 function resolveApiBase() {
+  const sameHost =
+    location.port === ""
+      ? location.origin
+      : `${location.protocol}//${location.hostname}:8000`;
   const raw = new URLSearchParams(location.search).get("api");
-  if (!raw) return DEFAULT_API;
+  if (!raw) return sameHost;
   try {
     const url = new URL(raw);
-    if (["localhost", "127.0.0.1"].includes(url.hostname)) return url.origin;
+    if (["localhost", "127.0.0.1", location.hostname].includes(url.hostname)) return url.origin;
   } catch {
     // geçersiz adres: varsayılana dön
   }
-  return DEFAULT_API;
+  return sameHost;
 }
 
 const api = createApiClient({ baseUrl: resolveApiBase() });

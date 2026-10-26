@@ -40,3 +40,8 @@ test("giriş alanları doğru autocomplete değerlerini taşır", () => {
   assert.match(html, /id="password"[^>]*autocomplete="current-password"/);
   assert.match(html, /id="code"[^>]*autocomplete="one-time-code"/);
 });
+
+test("API adresi sayfanın geldiği makineden türetilir, sabit dış sunucu yoktur", () => {
+  assert.match(appCode, /location\.hostname/);
+  assert.ok(!/https?:\/\/(?!localhost|127\.0\.0\.1)[a-z0-9.-]+\.[a-z]{2,}/i.test(appCode));
+});
