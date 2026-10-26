@@ -1,15 +1,27 @@
--- 002_constraints.sql
--- Foreign keys, filtered UNIQUE indexes and secondary indexes.
--- ADR-05: child tables use composite FKs (tenant_id, x_id) -> parent (tenant_id, id).
--- A row of tenant A can never reference a row of tenant B.
--- All FKs use NO ACTION: business rows are never hard deleted.
+-- =====================================================================================
+-- 002_constraints.sql : YABANCI ANAHTARLAR, FİLTRELİ BENZERSİZLİKLER, İNDEKSLER
+-- =====================================================================================
+-- 001'deki tabloları birbirine bağlar.
+--
+-- ADR-05 (çok kiracılı güvenlik, "veritabanı katmanı"): Alt tablolar, üst tabloya SADECE id ile
+-- değil (tenant_id, id) ÇİFTİ ile bağlanır. Örnek: bir sefer, araca (tenant_id, vehicle_id) ile
+-- bağlıdır. Böylece A şirketinin seferine B şirketinin aracını yazmak, uygulama kodunda hata
+-- olsa bile VERİTABANI tarafından reddedilir. Bu, kodun sızdırabileceği hatalara karşı son
+-- savunma hattıdır. Bunun çalışması için üst tabloda UNIQUE (tenant_id, id) bulunmalıdır
+-- (001'de tanımlandı).
+--
+-- Silme davranışı: Tüm yabancı anahtarlar NO ACTION'dır, yani bağlı kaydı olan satır silinemez.
+-- İş tablolarında zaten fiziksel silme yoktur (kayıtlar 5 yıl saklanır, VUK 253).
+--
+-- Not: bileşik FK'de kolonlardan biri NULL ise (ör. taslak sefer, henüz araç seçilmemiş) SQL Server
+-- o FK'yi kontrol etmez. tenant_id her zaman dolu olduğu için bu istediğimiz davranıştır.
 
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
 
 ------------------------------------------------------------------------------
--- tenant_id -> tenants(id)
+-- tenant_id -> tenants(id) : her tabloda "bu kayıt hangi şirkete ait" bağlantısı
 ------------------------------------------------------------------------------
 ALTER TABLE dbo.users                 ADD CONSTRAINT FK_users_tenant                 FOREIGN KEY (tenant_id) REFERENCES dbo.tenants (id);
 ALTER TABLE dbo.parties               ADD CONSTRAINT FK_parties_tenant               FOREIGN KEY (tenant_id) REFERENCES dbo.tenants (id);
@@ -26,8 +38,9 @@ ALTER TABLE dbo.expenses              ADD CONSTRAINT FK_expenses_tenant         
 GO
 
 ------------------------------------------------------------------------------
--- created_by -> users (tenant safe). NULL is allowed (first admin, system rows).
+-- created_by -> users : kaydı kim oluşturdu (aynı tenant'tan bir kullanıcı olmak zorunda)
 ------------------------------------------------------------------------------
+-- created_by boş olabilir (ilk admin hesabı, sistem tarafından açılan kayıtlar).
 ALTER TABLE dbo.users           ADD CONSTRAINT FK_users_created_by           FOREIGN KEY (tenant_id, created_by) REFERENCES dbo.users (tenant_id, id);
 ALTER TABLE dbo.parties         ADD CONSTRAINT FK_parties_created_by         FOREIGN KEY (tenant_id, created_by) REFERENCES dbo.users (tenant_id, id);
 ALTER TABLE dbo.vehicles        ADD CONSTRAINT FK_vehicles_created_by        FOREIGN KEY (tenant_id, created_by) REFERENCES dbo.users (tenant_id, id);
@@ -42,8 +55,9 @@ ALTER TABLE dbo.expenses        ADD CONSTRAINT FK_expenses_created_by        FOR
 GO
 
 ------------------------------------------------------------------------------
--- transport_jobs
+-- transport_jobs : sefer -> firmalar, araç, şoför
 ------------------------------------------------------------------------------
+-- Üç farklı firma rolü ayrı kolonlarla bağlanır: müşteri (fatura muhatabı), gönderen, alıcı.
 ALTER TABLE dbo.transport_jobs ADD CONSTRAINT FK_transport_jobs_customer FOREIGN KEY (tenant_id, customer_id) REFERENCES dbo.parties  (tenant_id, id);
 ALTER TABLE dbo.transport_jobs ADD CONSTRAINT FK_transport_jobs_shipper  FOREIGN KEY (tenant_id, shipper_id)  REFERENCES dbo.parties  (tenant_id, id);
 ALTER TABLE dbo.transport_jobs ADD CONSTRAINT FK_transport_jobs_receiver FOREIGN KEY (tenant_id, receiver_id) REFERENCES dbo.parties  (tenant_id, id);
@@ -52,7 +66,7 @@ ALTER TABLE dbo.transport_jobs ADD CONSTRAINT FK_transport_jobs_driver   FOREIGN
 GO
 
 ------------------------------------------------------------------------------
--- transport_notes
+-- transport_notes : irsaliye -> sefer, koçan, kullanıcılar
 ------------------------------------------------------------------------------
 ALTER TABLE dbo.transport_notes ADD CONSTRAINT FK_transport_notes_job          FOREIGN KEY (tenant_id, job_id)          REFERENCES dbo.transport_jobs (tenant_id, id);
 ALTER TABLE dbo.transport_notes ADD CONSTRAINT FK_transport_notes_series       FOREIGN KEY (tenant_id, series_id)       REFERENCES dbo.note_series    (tenant_id, id);
@@ -66,8 +80,9 @@ ALTER TABLE dbo.transport_note_events ADD CONSTRAINT FK_note_events_user FOREIGN
 GO
 
 ------------------------------------------------------------------------------
--- invoices, invoice_items
+-- invoices ve invoice_items : fatura -> müşteri; kalem -> fatura, irsaliye, sefer
 ------------------------------------------------------------------------------
+-- Kalem ile irsaliye/sefer arasındaki ek tutarlılık kontrolü 006 dosyasındadır.
 ALTER TABLE dbo.invoices      ADD CONSTRAINT FK_invoices_customer     FOREIGN KEY (tenant_id, customer_id)       REFERENCES dbo.parties         (tenant_id, id);
 ALTER TABLE dbo.invoice_items ADD CONSTRAINT FK_invoice_items_invoice FOREIGN KEY (tenant_id, invoice_id)        REFERENCES dbo.invoices        (tenant_id, id);
 ALTER TABLE dbo.invoice_items ADD CONSTRAINT FK_invoice_items_note    FOREIGN KEY (tenant_id, transport_note_id) REFERENCES dbo.transport_notes (tenant_id, id);
@@ -75,55 +90,67 @@ ALTER TABLE dbo.invoice_items ADD CONSTRAINT FK_invoice_items_job     FOREIGN KE
 GO
 
 ------------------------------------------------------------------------------
--- ledger_entries
+-- ledger_entries : cari hareket -> müşteri, fatura, ters çevrilen kayıt
 ------------------------------------------------------------------------------
+-- reversal_of_id aynı tabloya bağlanır (kendine başvuru): ters kayıt, düzelttiği kaydı gösterir.
 ALTER TABLE dbo.ledger_entries ADD CONSTRAINT FK_ledger_entries_party    FOREIGN KEY (tenant_id, party_id)       REFERENCES dbo.parties        (tenant_id, id);
 ALTER TABLE dbo.ledger_entries ADD CONSTRAINT FK_ledger_entries_invoice  FOREIGN KEY (tenant_id, invoice_id)     REFERENCES dbo.invoices       (tenant_id, id);
 ALTER TABLE dbo.ledger_entries ADD CONSTRAINT FK_ledger_entries_reversal FOREIGN KEY (tenant_id, reversal_of_id) REFERENCES dbo.ledger_entries (tenant_id, id);
 GO
 
 ------------------------------------------------------------------------------
--- expenses
+-- expenses : gider -> araç (zorunlu), sefer (isteğe bağlı)
 ------------------------------------------------------------------------------
 ALTER TABLE dbo.expenses ADD CONSTRAINT FK_expenses_vehicle FOREIGN KEY (tenant_id, vehicle_id) REFERENCES dbo.vehicles       (tenant_id, id);
 ALTER TABLE dbo.expenses ADD CONSTRAINT FK_expenses_job     FOREIGN KEY (tenant_id, job_id)     REFERENCES dbo.transport_jobs (tenant_id, id);
 GO
 
 ------------------------------------------------------------------------------
--- Filtered UNIQUE indexes
+-- Filtreli UNIQUE indeksler ("yalnızca şu koşulu sağlayan satırlarda benzersiz")
 ------------------------------------------------------------------------------
--- parties / drivers: optional identifiers, unique per tenant when present.
+-- Normal UNIQUE kısıtı NULL değerleri de çakışma sayar ve "yalnızca aktif olanlar" diyemez.
+-- Filtreli indeks (WHERE ...) bunu çözer. Bu indekslerin oluşması ve veri eklerken çalışması
+-- için bağlantıda QUOTED_IDENTIFIER ON olmalıdır (dosya başında açtık; sqlcmd ile elle
+-- çalıştırırken -I seçeneği gerekir).
+
+-- Firma vergi numarası ve şoför kimlik numarası: boş olabilir, doluysa tenant içinde benzersiz.
 CREATE UNIQUE INDEX UX_parties_tenant_tax_number
     ON dbo.parties (tenant_id, tax_number) WHERE tax_number IS NOT NULL;
 CREATE UNIQUE INDEX UX_drivers_tenant_identity
     ON dbo.drivers (tenant_id, identity_number) WHERE identity_number IS NOT NULL;
 
--- ADR-03: one active range per series code.
+-- ADR-03: Aynı seri harfi için aynı anda tek aktif koçan aralığı. Eski koçan bitince önce
+-- pasife alınır, sonra yenisi tanımlanır.
 CREATE UNIQUE INDEX UX_note_series_active_code
     ON dbo.note_series (tenant_id, series_code) WHERE is_active = 1;
 
--- BR-NOTE-02: one ISSUED note per job. BR-NOTE-06: idempotency key per tenant.
+-- BR-NOTE-02: Bir seferin aynı anda yalnızca BİR aktif (ISSUED) irsaliyesi olabilir. İptal
+-- edilmiş irsaliyeler filtre dışındadır, o yüzden iptalden sonra yenisi düzenlenebilir.
 CREATE UNIQUE INDEX UX_transport_notes_active_job
     ON dbo.transport_notes (job_id) WHERE status = 'ISSUED';
+-- BR-NOTE-06: Aynı Idempotency-Key ikinci bir belge üretemez (çift tıklama koruması).
 CREATE UNIQUE INDEX UX_transport_notes_idempotency
     ON dbo.transport_notes (tenant_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 
--- BR-INV-05: one active invoice line per note. Cancelled invoices set is_active = 0.
+-- BR-INV-05: Bir irsaliye aynı anda yalnızca BİR aktif fatura kaleminde bulunabilir. Fatura iptal
+-- edilince kalem is_active = 0 olur ve irsaliye yeniden faturalanabilir hâle gelir.
 CREATE UNIQUE INDEX UX_invoice_items_active_note
     ON dbo.invoice_items (transport_note_id) WHERE is_active = 1;
 
--- BR-LED-01: one row is reversed at most once.
+-- BR-LED-01: Bir cari kayıt en fazla BİR kez ters çevrilebilir.
 CREATE UNIQUE INDEX UX_ledger_entries_reversal
     ON dbo.ledger_entries (reversal_of_id) WHERE reversal_of_id IS NOT NULL;
 GO
 
 ------------------------------------------------------------------------------
--- Secondary indexes (section 5.4 plus FK lookup paths)
+-- İkincil indeksler (sorguları hızlandırır)
 ------------------------------------------------------------------------------
+-- İlk ikisi rapor (bölüm 5.4) tarafından istenir; diğerleri sık kullanılacak yabancı anahtar
+-- yollarını hızlandırır. İndeks eklemek veriyi değiştirmez, yalnızca arama hızını etkiler.
 CREATE INDEX IX_transport_jobs_status_date
-    ON dbo.transport_jobs (tenant_id, execution_status, planned_date);
+    ON dbo.transport_jobs (tenant_id, execution_status, planned_date);   -- "açık seferler" listesi
 CREATE INDEX IX_transport_jobs_customer_invoicing
-    ON dbo.transport_jobs (tenant_id, customer_id, invoicing_status);
+    ON dbo.transport_jobs (tenant_id, customer_id, invoicing_status);    -- "faturaya hazır" sorgusu
 CREATE INDEX IX_transport_notes_job
     ON dbo.transport_notes (tenant_id, job_id);
 CREATE INDEX IX_note_events_note
@@ -133,7 +160,7 @@ CREATE INDEX IX_invoices_customer_status
 CREATE INDEX IX_invoice_items_invoice
     ON dbo.invoice_items (tenant_id, invoice_id);
 CREATE INDEX IX_ledger_entries_party_date
-    ON dbo.ledger_entries (tenant_id, party_id, entry_date);
+    ON dbo.ledger_entries (tenant_id, party_id, entry_date);             -- cari ekstre
 CREATE INDEX IX_expenses_vehicle_date
     ON dbo.expenses (tenant_id, vehicle_id, expense_date);
 CREATE INDEX IX_expenses_job

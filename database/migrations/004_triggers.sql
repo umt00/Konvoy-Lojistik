@@ -1,16 +1,31 @@
--- 004_triggers.sql
--- Database level second line of defence for immutable data (BR-NOTE-07, BR-LED-01).
--- transport_notes : AFTER UPDATE blocks changes of number, series, date, job and ss_* columns.
---                   INSTEAD OF DELETE blocks all deletes.
--- ledger_entries  : INSTEAD OF UPDATE / DELETE blocks everything. Correction = REVERSAL row.
--- note events     : INSTEAD OF UPDATE / DELETE blocks everything (insert only).
--- Note (OQ-14): SQL Server rejects OUTPUT without INTO for a DML action that has an
--- AFTER trigger. The ORM must set implicit_returning = False on transport_notes.
+-- =====================================================================================
+-- 004_triggers.sql : DEĞİŞMEZLİK KORUMALARI (trigger)
+-- =====================================================================================
+-- Trigger = belirli bir işlem (UPDATE, DELETE) olduğunda veritabanının otomatik çalıştırdığı kod.
+--
+-- Amaç: Bazı kayıtlar hukuken ve muhasebe açısından DEĞİŞMEMELİDİR. Uygulama kodu bunu zaten
+-- uygular (BR-NOTE-07, BR-LED-01), ama kodda bir hata ya da biri SQL ile doğrudan müdahale
+-- ederse veri bozulabilir. Trigger, "ikinci savunma hattı" olarak bunu VERİTABANI düzeyinde
+-- engeller.
+--
+--   transport_notes        : numara, seri, tarih, sefer ve ss_* kolonları değiştirilemez; satır silinemez.
+--                            (Baskı sayısı, iptal alanları gibi kolonlar değişebilir.)
+--   ledger_entries         : hiçbir satır değiştirilemez ya da silinemez. Düzeltme = ters kayıt ekle.
+--   transport_note_events  : yalnızca ekleme; değiştirilemez ya da silinemez.
+--
+-- OQ-14 notu (ORM için): SQL Server, AFTER trigger'ı olan bir tabloda "OUTPUT" (INTO'suz)
+-- içeren UPDATE/INSERT'e izin vermez. ORM modelinde transport_notes için
+-- `implicit_returning = False` ayarlanmalıdır.
 
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 GO
 
+------------------------------------------------------------------------------
+-- İrsaliyenin değişmez alanlarını koru (UPDATE sonrası çalışır)
+------------------------------------------------------------------------------
+-- `inserted` = güncellemeden SONRAKİ satırlar, `deleted` = güncellemeden ÖNCEKİ satırlar.
+-- Korunan kolonlardan biri değiştiyse THROW ile hata fırlatılır ve güncelleme geri alınır.
 CREATE OR ALTER TRIGGER dbo.TR_transport_notes_immutable
 ON dbo.transport_notes
 AFTER UPDATE
@@ -18,7 +33,9 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    -- INTERSECT compares NULL as equal, so nullable ss_* columns are handled.
+    -- INTERSECT, iki satırdaki değerleri karşılaştırırken NULL = NULL kabul eder. Bu önemli:
+    -- ss_trailer_plate gibi boş olabilen kolonlarda "NULL iken NULL kaldı" değişiklik sayılmamalı.
+    -- Mantık: "eski ile yeni değerlerin kesişimi YOKSA (yani bir kolon bile farklıysa) hata ver".
     IF EXISTS (
         SELECT 1
           FROM inserted AS i
@@ -49,6 +66,11 @@ BEGIN
 END
 GO
 
+------------------------------------------------------------------------------
+-- İrsaliye satırı silinemez
+------------------------------------------------------------------------------
+-- INSTEAD OF = "silme işlemi yapılacağına bunu çalıştır". Silme hiç gerçekleşmez, hata döner.
+-- Hatalı belge silinmez; iptal edilir (status = CANCELLED) ve ofiste saklanır.
 CREATE OR ALTER TRIGGER dbo.TR_transport_notes_no_delete
 ON dbo.transport_notes
 INSTEAD OF DELETE
@@ -59,6 +81,11 @@ BEGIN
 END
 GO
 
+------------------------------------------------------------------------------
+-- Cari hareketler yalnızca eklenir
+------------------------------------------------------------------------------
+-- Muhasebe kuralı: yanlış girilen kayıt silinmez/değiştirilmez, "ters kayıt" ile düzeltilir.
+-- Böylece geçmiş her zaman izlenebilir kalır ve bakiye geriye dönük sessizce değişemez.
 CREATE OR ALTER TRIGGER dbo.TR_ledger_entries_append_only
 ON dbo.ledger_entries
 INSTEAD OF UPDATE, DELETE
@@ -69,6 +96,10 @@ BEGIN
 END
 GO
 
+------------------------------------------------------------------------------
+-- İrsaliye olay geçmişi yalnızca eklenir
+------------------------------------------------------------------------------
+-- Denetim izi (audit trail) güvenilir olsun diye geçmiş olaylar sonradan değiştirilemez.
 CREATE OR ALTER TRIGGER dbo.TR_transport_note_events_append_only
 ON dbo.transport_note_events
 INSTEAD OF UPDATE, DELETE
