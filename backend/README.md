@@ -23,16 +23,45 @@ scripts/dev.sh                 # http://localhost:8000/docs
 > **E-posta adresi önemli:** 2 adımlı doğrulama açıkken kod bu adrese gider. Gerçekten erişebildiğin
 > bir adres kullan (kendi Gmail'in gibi).
 
-### Kullanıcı (hesap) ekleme
+### Kullanıcı (hesap) ekleme: davet akışı
 
-Henüz "kullanıcı ekle" uç noktası/ekranı yok; hesaplar terminalden açılır. Parolayı **sen belirlersin** (kullanıcı
-sonra kendi girişini bu parolayla yapar), kod o kişinin e-postasına gider. **En kolayı, soruları soran komut:**
+Hesap açmanın asıl yolu **davettir**: bir ADMIN e-posta + rol girer, kişiye bağlantı gider, kişi **kendi parolasını**
+belirler (yönetici hiçbir zaman başkasının parolasını bilmez). "Parolamı unuttum" aynı mekanizmayı kullanır.
 
-```bash
-backend/scripts/add_user.sh      # e-posta, ad, rol, şirket (listeden ya da yeni), parola
+```mermaid
+sequenceDiagram
+  participant A as Yönetici
+  participant API as API
+  participant M as E-posta
+  participant U as Çalışan
+  A->>API: POST /users (e-posta, ad, rol)
+  API->>M: davet bağlantısı (48 sa, tek kullanımlık)
+  M->>U: APP_PUBLIC_URL/#invite=ANAHTAR
+  U->>API: POST /auth/accept-invite (anahtar, yeni parola)
+  API-->>U: hesap etkin
+  U->>API: normal giriş + e-posta kodu
 ```
 
-Argümanla da verilebilir (soru sormaz):
+| Uç nokta | Kim | Not |
+|---|---|---|
+| `POST /users`, `GET /users` | ADMIN | Kendi şirketi; aynı e-posta ikinci kez açılamaz (genel hata) |
+| `POST /users/{id}/resend-invite`, `/deactivate`, `/activate` | ADMIN | Kendini ya da son yöneticiyi pasifleştiremez |
+| `POST /auth/accept-invite`, `/auth/reset-password` | herkese açık | Anahtar + yeni parola (≥10 karakter, yaygın/e-postaya benzer olamaz) |
+| `POST /auth/forgot-password` | herkese açık | Hesap olsun olmasın HER ZAMAN aynı yanıt |
+
+Anahtar 256 bit rastgeledir, veritabanında yalnızca HMAC özeti durur, bağlantıda URL parçasında (`#`) taşınır (sunucu
+günlüğüne düşmez). Davet 48 saat, sıfırlama 30 dakika geçerlidir; yeniden gönderimde 60 sn bekleme ve saatte 5 sınırı
+vardır. Bağlantının adresi `APP_PUBLIC_URL` ile kurulur: **ekibin ekranı açtığı adresle aynı olmalı**.
+
+**İlk yönetici / terminalden hesap** (soruları soran komut; "parolayı kim belirlesin?" diye sorar):
+
+```bash
+backend/scripts/add_user.sh
+.venv/bin/python scripts/create_admin.py --email kisi@sirket.com --tenant-code DEMO --role OPERATOR --invite
+```
+
+`--invite` parola sormaz, kişiye davet e-postası yollar. Aşağıdaki parolalı yol (davet yok) yalnızca ilk kurulum
+ve acil durum içindir. Argümanla da verilebilir (soru sormaz):
 
 ```bash
 source scripts/_env.sh
@@ -205,6 +234,7 @@ her istek       ->  JWT'yi doğrula  ->  kullanıcıyı veritabanıyla TEKRAR do
 
 * **Parola deneme sınırı yok (OQ-21):** parola adımında brute-force koruması canlıya/ortak sunucuya çıkmadan önce eklenecek. (Kod adımının kendi sınırları vardır.)
 * Yenileme token'ı yok (ADR-09, MVP): token bitince yeniden giriş.
-* Parola değiştirme/sıfırlama ve kullanıcı ekleme uç noktaları henüz yok (ilk yönetici `create_admin.py` ile açılır).
+* Parola sıfırlanınca ya da hesap pasifleştirilince **verilmiş erişim token'ları süresi dolana kadar geçerli kalır**; pasif kullanıcı her istekte yeniden denetlendiği için pasifleştirme anında etkilidir, parola değişimi etkili değildir (token iptali sonraya).
+* Davette "bu e-posta zaten kayıtlı" bilgisi sızmasın diye hata genel tutulur; yönetici gerçek nedeni görmez (bilinçli ödünleşim).
 * Authenticator uygulaması (TOTP) ve kurtarma kodları yok.
-* Uygulama veritabanına `sa` ile bağlanıyor; canlıdan önce kısıtlı hesap (`008`).
+* Uygulama veritabanına `sa` ile bağlanıyor; canlıdan önce kısıtlı hesap (rol `008`, hesap `scripts/create_db_user.py`; ortak ortam kitinde zaten kullanılır).

@@ -55,6 +55,7 @@ kurmadan önce güncel sınırı kontrol edin). Herkes uygulamayı kurup aynı a
 API_BIND=10.147.17.5
 WEB_BIND=10.147.17.5
 CORS_ORIGINS=http://10.147.17.5:5173
+APP_PUBLIC_URL=http://10.147.17.5:5173
 ```
 Sonra `deploy/dc.sh up -d`. Ekip şu adreslerden girer:
 
@@ -63,8 +64,10 @@ Sonra `deploy/dc.sh up -d`. Ekip şu adreslerden girer:
 | Giriş ekranı | `http://10.147.17.5:5173` |
 | Swagger (API denemesi) | `http://10.147.17.5:8000/docs` |
 
-**Hesap açma** (davet akışı gelene kadar ev sahibi yapar): yukarıdaki `create_admin.py` komutu; e-posta ve rolü
-sorar, parolayı sen belirlersin. Kod, kullanıcının **kendi e-postasına** gider.
+**Hesap açma:** ilk yönetici için yukarıdaki `create_admin.py` komutu ("parolayı kim belirlesin?" sorusuna *davet* de
+seçilebilir). Sonrasında yönetici diğer çalışanları **davetle** açar (`POST /users`, Swagger'dan): kişiye e-postayla
+bağlantı gider, kendi parolasını belirler. Bağlantı `APP_PUBLIC_URL` adresiyle kurulur: `.env.shared` içinde **ekibin
+ekranı açtığı adresle birebir aynı** olmalı (örn. `APP_PUBLIC_URL=http://10.147.17.5:5173`; canlıda `https://...`).
 
 ## 3. Günlük işler
 
@@ -104,6 +107,7 @@ deploy/restore.sh deploy/backups/ftl-TARİH.bak     # MEVCUT VERİNİN ÜZERİNE
    API_BIND=127.0.0.1        # api ve ekran dışarı AÇILMAZ, her şey Caddy'den geçer
    WEB_BIND=127.0.0.1
    CORS_ORIGINS=https://konvoy.ornek.com
+   APP_PUBLIC_URL=https://konvoy.ornek.com   # davet/sıfırlama bağlantıları bununla kurulur
    ```
 5. **Veriyi taşı:** sunucuda `deploy/dc.sh up -d --build`. Eski bilgisayarda `deploy/backup.sh`, dosyayı sunucuya `scp`, sunucuda
    `deploy/restore.sh yedek.bak`.

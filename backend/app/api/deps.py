@@ -24,6 +24,7 @@ from app.core.db import get_session
 from app.core.errors import AppError, ErrorCode
 from app.core.mail import EmailSender, build_email_sender
 from app.services.auth_service import AuthService
+from app.services.user_service import UserService
 
 # auto_error=False: eksik/yanlış başlıkta FastAPI'nin kendi (zarf dışı) hatası yerine,
 # aşağıda kendi standart 401 yanıtımızı veririz. Şema OpenAPI'ye girer; Swagger'da
@@ -57,6 +58,13 @@ EmailSenderDep = Annotated[EmailSender, Depends(get_email_sender)]
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def get_user_service(session: SessionDep, settings: SettingsDep) -> UserService:
+    return UserService(session, settings)
+
+
+UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 
 
 def get_current_context(

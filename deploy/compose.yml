@@ -78,6 +78,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET tanımlı olmalı (deploy/.env.shared)}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-480}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      # Davet ve parola sıfırlama e-postalarındaki bağlantıların adresi (ekranın adresi). Canlıda https://
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:5173}
       MFA_ENABLED: ${MFA_ENABLED:-true}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

@@ -53,7 +53,9 @@ def test_expire_minutes_must_be_positive() -> None:
 
 
 def test_docs_are_disabled_in_prod() -> None:
-    settings = build(app_env="prod", mfa_enabled=True, **SMTP)
+    settings = build(
+        app_env="prod", mfa_enabled=True, app_public_url="https://konvoy.example.com", **SMTP
+    )
     assert settings.docs_enabled is False
 
 
@@ -92,7 +94,7 @@ def test_mfa_can_be_disabled_outside_prod_without_smtp() -> None:
 
 def test_mfa_cannot_be_disabled_in_prod() -> None:
     with pytest.raises(ValidationError, match="Prod"):
-        build(app_env="prod", mfa_enabled=False)
+        build(app_env="prod", mfa_enabled=False, app_public_url="https://konvoy.example.com")
 
 
 def test_smtp_username_and_password_must_come_together() -> None:

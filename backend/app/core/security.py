@@ -277,3 +277,21 @@ def verify_otp_code(code: str, *, user_id: int, secret: str, expected_hash: str)
     """Girilen kodu saklanan özetle SABİT SÜRELİ karşılaştırır (zamanlama saldırısına karşı)."""
     actual = hash_otp_code(code, user_id=user_id, secret=secret)
     return hmac.compare_digest(actual, expected_hash)
+
+
+# --------------------------------------------------------------------- davet / sıfırlama bağlantısı
+
+
+def generate_account_token() -> str:
+    """Davet/sıfırlama bağlantısı için 256 bit rastgele, URL'de güvenle taşınan anahtar."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_account_token(token: str, *, secret: str) -> str:
+    """Bağlantı anahtarının HMAC-SHA256 özeti (64 karakter onaltılık).
+
+    Veritabanında yalnızca bu saklanır. Anahtar 256 bit rastgele olduğu için tahmin edilemez;
+    HMAC ek olarak, veritabanı sızsa bile gizli anahtar olmadan bağlantı üretilmesini engeller.
+    """
+    key = signing_key(secret, "account")
+    return hmac.new(key, token.encode(), hashlib.sha256).hexdigest()

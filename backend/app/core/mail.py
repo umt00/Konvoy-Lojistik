@@ -165,3 +165,36 @@ def build_login_code_mail(*, to: str, code: str, ttl_minutes: int) -> OutgoingMa
         "Konvoy"
     )
     return OutgoingMail(to=to, subject="Konvoy giriş doğrulama kodunuz", body=body)
+
+
+def build_invite_mail(*, to: str, full_name: str, link: str, ttl_hours: int) -> OutgoingMail:
+    """Davet e-postası: kişi bağlantıya tıklayıp KENDİ parolasını belirler."""
+    body = (
+        f"Merhaba {full_name},\n\n"
+        "Konvoy'a davet edildiniz. Hesabınızı etkinleştirmek ve kendi parolanızı belirlemek için "
+        "aşağıdaki bağlantıyı açın:\n\n"
+        f"    {link}\n\n"
+        f"Bağlantı {ttl_hours} saat geçerlidir ve yalnızca bir kez kullanılabilir. "
+        "Parolanızı belirledikten "
+        "sonra e-postanıza gelen kodla giriş yaparsınız.\n\n"
+        "Bu daveti beklemiyorsanız bu e-postayı yok sayabilirsiniz; "
+        "bağlantıyı kimseyle paylaşmayın.\n\n"
+        "Konvoy"
+    )
+    return OutgoingMail(to=to, subject="Konvoy hesabınız için davet", body=body)
+
+
+def build_reset_mail(*, to: str, link: str, ttl_minutes: int) -> OutgoingMail:
+    """Parola sıfırlama e-postası."""
+    body = (
+        "Merhaba,\n\n"
+        "Konvoy hesabınız için parola sıfırlama isteği aldık. Yeni parolanızı belirlemek için "
+        "aşağıdaki bağlantıyı açın:\n\n"
+        f"    {link}\n\n"
+        f"Bağlantı {ttl_minutes} dakika geçerlidir ve yalnızca bir kez kullanılabilir.\n\n"
+        "Bu isteği siz yapmadıysanız bu e-postayı yok sayın; parolanız değişmez. "
+        "Bağlantıyı kimseyle "
+        "paylaşmayın.\n\n"
+        "Konvoy"
+    )
+    return OutgoingMail(to=to, subject="Konvoy parola sıfırlama", body=body)

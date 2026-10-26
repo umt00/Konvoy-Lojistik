@@ -10,6 +10,7 @@ Kurallar:
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -19,14 +20,18 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_email_sender
 from app.core.config import Settings, get_settings
 from app.core.db import get_engine
+from app.core.mail import OutgoingMail
 from app.core.security import hash_password
 from app.main import create_app
 from app.models import Tenant, User
 from tests.db_guard import unsafe_test_database
 
 TEST_PASSWORD = "Test-Parola-123!"
+CODE_PATTERN = re.compile(r"\b(\d{6})\b")
+LINK_TOKEN_PATTERN = re.compile(r"#(invite|reset)=([A-Za-z0-9_-]{20,})")
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -123,11 +128,65 @@ def create_account(engine: Engine) -> Iterator[Callable[..., Account]]:
 
     yield make
 
-    # Temizlik: önce kodlar, sonra kullanıcılar, sonra şirketler (yabancı anahtar sırası).
+    # Temizlik: önce bağlantı/kod kayıtları, sonra kullanıcılar, sonra şirketler (yabancı anahtar
+    # sırası).
     if tenant_ids:
         with engine.begin() as connection:
             for tid in tenant_ids:
                 # login_codes, users'a bağlıdır: önce o silinir.
+                connection.execute(
+                    text("DELETE FROM account_tokens WHERE tenant_id = :t"), {"t": tid}
+                )
                 connection.execute(text("DELETE FROM login_codes WHERE tenant_id = :t"), {"t": tid})
                 connection.execute(text("DELETE FROM users WHERE tenant_id = :t"), {"t": tid})
                 connection.execute(text("DELETE FROM tenants WHERE id = :t"), {"t": tid})
+
+
+class MailBox:
+    """E-posta göndericinin yerine geçer: gönderilecek postaları kaydeder."""
+
+    def __init__(self) -> None:
+        self.mails: list[OutgoingMail] = []
+
+    def send(self, mail: OutgoingMail) -> None:
+        self.mails.append(mail)
+
+    def last_code(self) -> str:
+        match = CODE_PATTERN.search(self.mails[-1].body)
+        assert match is not None, "postada 6 haneli kod yok"
+        return match.group(1)
+
+    def last_link(self) -> tuple[str, str]:
+        """Son postadaki davet/sıfırlama bağlantısının (tür, anahtar) değerini verir."""
+        match = LINK_TOKEN_PATTERN.search(self.mails[-1].body)
+        assert match is not None, "postada davet/sıfırlama bağlantısı yok"
+        return match.group(1), match.group(2)
+
+
+@pytest.fixture
+def mailbox() -> MailBox:
+    return MailBox()
+
+
+@pytest.fixture
+def make_client(
+    settings: Settings, engine: Engine, mailbox: MailBox
+) -> Callable[..., TestClient]:
+    """MFA AÇIK uygulama istemcisi üretir; ayarlar `overrides` ile değiştirilebilir."""
+    del engine
+
+    def make(**overrides: object) -> TestClient:
+        mfa_settings = settings.model_copy(
+            update={
+                "mfa_enabled": True,
+                "smtp_host": "smtp.test.invalid",
+                "mail_from": "gonderen@test.invalid",
+                **overrides,
+            }
+        )
+        app = create_app(mfa_settings)
+        app.dependency_overrides[get_settings] = lambda: mfa_settings
+        app.dependency_overrides[get_email_sender] = lambda: mailbox
+        return TestClient(app, raise_server_exceptions=False)
+
+    return make

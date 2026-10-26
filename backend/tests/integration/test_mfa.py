@@ -7,7 +7,6 @@ Her test kendi şirketini/kullanıcısını açar (conftest.py `create_account`)
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -16,64 +15,16 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
-from app.api.deps import get_email_sender
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.core.context import Role
-from app.core.mail import OutgoingMail
 from app.core.security import create_access_token, create_mfa_challenge_token
-from app.main import create_app
-from tests.integration.conftest import Account
+from tests.integration.conftest import Account, MailBox
 
 LOGIN = "/api/v1/auth/login"
 VERIFY = "/api/v1/auth/mfa/verify"
 RESEND = "/api/v1/auth/mfa/resend"
 ME = "/api/v1/auth/me"
 AccountFactory = Callable[..., Account]
-CODE_PATTERN = re.compile(r"\b(\d{6})\b")
-
-
-class MailBox:
-    """E-posta göndericinin yerine geçer: gönderilecek postaları kaydeder."""
-
-    def __init__(self) -> None:
-        self.mails: list[OutgoingMail] = []
-
-    def send(self, mail: OutgoingMail) -> None:
-        self.mails.append(mail)
-
-    def last_code(self) -> str:
-        match = CODE_PATTERN.search(self.mails[-1].body)
-        assert match is not None, "postada 6 haneli kod yok"
-        return match.group(1)
-
-
-@pytest.fixture
-def mailbox() -> MailBox:
-    return MailBox()
-
-
-@pytest.fixture
-def make_client(
-    settings: Settings, engine: Engine, mailbox: MailBox
-) -> Callable[..., TestClient]:
-    """MFA AÇIK uygulama istemcisi üretir; ayarlar `overrides` ile değiştirilebilir."""
-    del engine
-
-    def make(**overrides: object) -> TestClient:
-        mfa_settings = settings.model_copy(
-            update={
-                "mfa_enabled": True,
-                "smtp_host": "smtp.test.invalid",
-                "mail_from": "gonderen@test.invalid",
-                **overrides,
-            }
-        )
-        app = create_app(mfa_settings)
-        app.dependency_overrides[get_settings] = lambda: mfa_settings
-        app.dependency_overrides[get_email_sender] = lambda: mailbox
-        return TestClient(app, raise_server_exceptions=False)
-
-    return make
 
 
 @pytest.fixture
