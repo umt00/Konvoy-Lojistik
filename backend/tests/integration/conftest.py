@@ -1,0 +1,125 @@
+"""Entegrasyon testi altyapısı: GERÇEK SQL Server'a bağlanır (PROJECT_SOURCE bölüm 12).
+
+Kurallar:
+  * Her test kendi şirketini (tenant) ve kullanıcısını açar; başka testin verisine dokunmaz.
+  * Test bitince açılan kayıtlar silinir (users ve tenants tablolarında silmeyi engelleyen
+    trigger yoktur; trigger'lı tablolara (irsaliye, cari) bu testlerde yazılmaz).
+  * SQL Server'a ulaşılamazsa testler başarısız sayılmaz, ATLANIR ve nedeni yazılır.
+    Böylece veritabanı olmayan bir makinede de `pytest` anlamlı çalışır.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings, get_settings
+from app.core.db import get_engine
+from app.core.security import hash_password
+from app.main import create_app
+from app.models import Tenant, User
+
+TEST_PASSWORD = "Test-Parola-123!"
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Bu klasördeki her teste `integration` işaretini ekler (`-m integration` ile seçilir)."""
+    for item in items:
+        if "tests/integration" in str(item.fspath).replace("\\", "/"):
+            item.add_marker(pytest.mark.integration)
+
+
+@pytest.fixture(scope="session")
+def settings() -> Settings:
+    get_settings.cache_clear()
+    try:
+        return get_settings()
+    except Exception as exc:  # eksik DATABASE_URL gibi ayar sorunları
+        pytest.skip(f"Ayarlar okunamadı: {type(exc).__name__}")
+
+
+@pytest.fixture(scope="session")
+def engine(settings: Settings) -> Engine:
+    del settings  # yalnızca ayarların önce yüklenmesini garanti eder
+    try:
+        eng = get_engine()
+        with eng.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception as exc:
+        pytest.skip(f"SQL Server'a bağlanılamadı: {type(exc).__name__}")
+    return eng
+
+
+@pytest.fixture
+def client(settings: Settings, engine: Engine) -> Iterator[TestClient]:
+    del engine
+    # raise_server_exceptions=False: beklenmeyen hata, gerçek sunucudaki gibi 500 zarfı döndürsün.
+    with TestClient(create_app(settings), raise_server_exceptions=False) as test_client:
+        yield test_client
+
+
+@dataclass(frozen=True)
+class Account:
+    """Test için açılmış şirket + kullanıcı."""
+
+    tenant_id: int
+    user_id: int
+    email: str
+    password: str
+    role: str
+
+
+@pytest.fixture
+def create_account(engine: Engine) -> Iterator[Callable[..., Account]]:
+    """`create_account(role=..., active=..., tenant_active=..., tenant_id=...)` üretir."""
+    tenant_ids: set[int] = set()
+
+    def make(
+        *,
+        role: str = "OPERATOR",
+        active: bool = True,
+        tenant_active: bool = True,
+        tenant_id: int | None = None,
+    ) -> Account:
+        suffix = uuid.uuid4().hex[:10]
+        email = f"user-{suffix}@konvoytest.com"
+        with Session(engine) as session, session.begin():
+            if tenant_id is None:
+                tenant = Tenant(
+                    code=f"T{suffix}",
+                    title=f"Test Şirketi {suffix}",
+                    tax_office="Test VD",
+                    tax_number="1234567890",
+                    address="Test adresi",
+                    is_active=tenant_active,
+                )
+                session.add(tenant)
+                session.flush()
+                tenant_id = tenant.id
+                tenant_ids.add(tenant_id)
+            user = User(
+                tenant_id=tenant_id,
+                email=email,
+                password_hash=hash_password(TEST_PASSWORD),
+                full_name="Test Kullanıcı",
+                role=role,
+                is_active=active,
+            )
+            session.add(user)
+            session.flush()
+            return Account(tenant_id, user.id, email, TEST_PASSWORD, role)
+
+    yield make
+
+    # Temizlik: önce kullanıcılar, sonra şirketler (yabancı anahtar sırası).
+    if tenant_ids:
+        with engine.begin() as connection:
+            for tid in tenant_ids:
+                connection.execute(text("DELETE FROM users WHERE tenant_id = :t"), {"t": tid})
+                connection.execute(text("DELETE FROM tenants WHERE id = :t"), {"t": tid})
