@@ -24,7 +24,10 @@ services:
       start_period: 60s
 
   api:
-    build: ./backend
+    # Yapı bağlamı repo kökü: imaj, database/migrations klasörünü de içine alır (backend/Dockerfile).
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     env_file: .env
     environment:
       DATABASE_URL: mssql+pyodbc://sa:${MSSQL_SA_PASSWORD}@db:1433/ftl?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
