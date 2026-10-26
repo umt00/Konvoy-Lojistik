@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Konvoy Giriş (geçici şablon)</title>
+  <style>
+    :root {
+      --bg: #f4f6f8; --card: #ffffff; --fg: #1b2430; --muted: #5d6b7a; --line: #d6dde5;
+      --accent: #1d5fd1; --accent-fg: #ffffff; --ok: #1b7a43; --ok-bg: #e5f5ec;
+      --err: #b3261e; --err-bg: #fdeceb; --info: #1d5fd1; --info-bg: #e8f0fd;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f141a; --card: #171e26; --fg: #e8edf2; --muted: #93a1b0; --line: #2b3643;
+        --accent: #5b9bff; --accent-fg: #0b1220; --ok: #6fd69b; --ok-bg: #12301f;
+        --err: #ff8a82; --err-bg: #3a1714; --info: #8db8ff; --info-bg: #152238;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px;
+      background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, sans-serif;
+    }
+    main { width: 100%; max-width: 400px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px 24px;
+    }
+    h1 { margin: 0; font-size: 24px; }
+    .sub { margin: 4px 0 20px; color: var(--muted); font-size: 14px; }
+    .step { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+    label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+    input {
+      width: 100%; padding: 11px 12px; font: inherit; color: var(--fg); background: var(--bg);
+      border: 1px solid var(--line); border-radius: 8px;
+    }
+    input:focus-visible, button:focus-visible, a:focus-visible {
+      outline: 3px solid var(--accent); outline-offset: 2px;
+    }
+    #code {
+      font-size: 28px; letter-spacing: 0.35em; text-align: center; font-variant-numeric: tabular-nums;
+    }
+    button {
+      font: inherit; cursor: pointer; border-radius: 8px; padding: 11px 14px; border: 1px solid var(--line);
+      background: var(--card); color: var(--fg);
+    }
+    button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+    .row > button.primary { flex: 1 1 100%; }
+    .row > button { flex: 1 1 auto; }
+    .link { background: none; border: 0; padding: 6px 0; color: var(--accent); text-decoration: underline; }
+    #notice { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+    #notice.error { background: var(--err-bg); color: var(--err); }
+    #notice.success { background: var(--ok-bg); color: var(--ok); }
+    #notice.info { background: var(--info-bg); color: var(--info); }
+    .hint { color: var(--muted); font-size: 14px; margin: 0 0 4px; }
+    .timer { font-variant-numeric: tabular-nums; font-weight: 600; }
+    dl { margin: 12px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 15px; }
+    dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+    #me-result { font-size: 14px; color: var(--muted); margin: 12px 0 0; min-height: 1.4em; }
+    footer { margin-top: 14px; text-align: center; font-size: 12px; color: var(--muted); }
+    code { font-family: ui-monospace, monospace; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="card">
+      <h1>Konvoy</h1>
+      <p class="sub">Geçici giriş ekranı (geliştirme şablonu)</p>
+
+      <p id="notice" role="status" aria-live="polite" hidden></p>
+
+      <!-- 1. ADIM: e-posta + parola -->
+      <section id="view-credentials">
+        <p class="step">Adım 1 / 2 · E-posta ve parola</p>
+        <form id="form-credentials" novalidate>
+          <label for="email">E-posta</label>
+          <input id="email" type="email" autocomplete="username" inputmode="email" required autofocus>
+          <label for="password">Parola</label>
+          <input id="password" type="password" autocomplete="current-password" required>
+          <div class="row"><button id="btn-login" class="primary" type="submit">Devam</button></div>
+        </form>
+      </section>
+
+      <!-- 2. ADIM: e-postaya gelen kod -->
+      <section id="view-code" hidden>
+        <p class="step">Adım 2 / 2 · Doğrulama kodu</p>
+        <p class="hint">Kodu <strong id="masked-email"></strong> adresine gönderdik.</p>
+        <p class="hint">Oturum süresi: <span id="deadline" class="timer"></span></p>
+        <form id="form-code" novalidate>
+          <label for="code">6 haneli kod</label>
+          <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+                 maxlength="6" pattern="[0-9]*" required>
+          <div class="row"><button id="btn-verify" class="primary" type="submit">Doğrula ve gir</button></div>
+          <div class="row">
+            <button id="btn-resend" type="button">Kodu tekrar gönder</button>
+            <button id="btn-back" class="link" type="button">← Farklı hesapla gir</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- GİRİŞ TAMAM -->
+      <section id="view-done" hidden>
+        <p class="step">Giriş tamamlandı</p>
+        <dl>
+          <dt>Ad</dt><dd id="who-name"></dd>
+          <dt>E-posta</dt><dd id="who-email"></dd>
+          <dt>Rol</dt><dd id="who-role"></dd>
+          <dt>Şirket no</dt><dd id="who-tenant"></dd>
+          <dt>Oturum bitişi</dt><dd id="who-expires"></dd>
+        </dl>
+        <p id="me-result"></p>
+        <div class="row">
+          <button id="btn-me" type="button">Sunucuya sor (/auth/me)</button>
+          <button id="btn-copy" type="button">Token'ı kopyala</button>
+          <button id="btn-logout" class="primary" type="button">Çıkış yap</button>
+        </div>
+      </section>
+    </div>
+    <footer>API: <code id="api-base"></code> · Geçici şablon: oturum yalnızca bellekte tutulur, sayfayı yenileyince biter.</footer>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
