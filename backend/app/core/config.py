@@ -12,9 +12,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py -> repo kökü üç seviye yukarıdadır.
@@ -53,6 +53,28 @@ class Settings(BaseSettings):
     # Virgülle ayrılmış izinli tarayıcı kökenleri (frontend adresi). Boşsa CORS kapalıdır.
     cors_origins: str = ""
 
+    # --- 2 adımlı doğrulama (MFA): e-posta + parola, sonra e-postaya gelen 6 haneli kod ---
+    # Açıkken giriş iki adımlıdır. Güvenli varsayılan: AÇIK. Geliştirmede SMTP hazır değilken
+    # geçici olarak MFA_ENABLED=false yapılabilir; prod'da kapatılamaz (aşağıdaki doğrulayıcı).
+    mfa_enabled: bool = True
+    # Kodun ve doğrulama biletinin ömrü (dakika).
+    mfa_code_ttl_minutes: int = 10
+    # Bir kodda izin verilen yanlış deneme; dolunca kod yanar, yeniden parola girilmelidir.
+    mfa_max_attempts: int = 5
+    # Aynı kullanıcıya iki kod arasında beklenmesi gereken süre (saniye).
+    mfa_resend_cooldown_seconds: int = 60
+    # Bir kullanıcıya son 1 saatte gönderilebilecek en fazla kod (e-posta yağdırmayı engeller).
+    mfa_max_codes_per_hour: int = 5
+
+    # --- E-posta (SMTP). Gmail: smtp.gmail.com, 587, starttls, uygulama şifresi ---
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    # Gönderen adresi. Gmail'de kullanıcı adıyla aynı olmalıdır.
+    mail_from: str = ""
+
     @field_validator("jwt_secret")
     @classmethod
     def jwt_secret_must_be_strong(cls, value: SecretStr) -> SecretStr:
@@ -71,6 +93,39 @@ class Settings(BaseSettings):
         if value < 1:
             raise ValueError("JWT_EXPIRE_MINUTES en az 1 olmalı.")
         return value
+
+    @field_validator(
+        "mfa_code_ttl_minutes",
+        "mfa_max_attempts",
+        "mfa_resend_cooldown_seconds",
+        "mfa_max_codes_per_hour",
+        "smtp_port",
+    )
+    @classmethod
+    def must_be_positive(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("Bu ayar en az 1 olmalı.")
+        return value
+
+    @model_validator(mode="after")
+    def check_mfa_requirements(self) -> Self:
+        """MFA ayarlarının tutarlılığı. Hata mesajları değer içermez (şifre sızmasın)."""
+        if self.app_env == "prod" and not self.mfa_enabled:
+            raise ValueError("Prod ortamında MFA_ENABLED kapatılamaz.")
+        if not self.mfa_enabled:
+            return self
+        if not self.smtp_host or not self.mail_from:
+            raise ValueError(
+                "MFA_ENABLED açıkken SMTP_HOST ve MAIL_FROM tanımlı olmalı "
+                "(geliştirmede geçici olarak MFA_ENABLED=false yapabilirsin)."
+            )
+        if "@" not in self.mail_from:
+            raise ValueError("MAIL_FROM geçerli bir e-posta adresi olmalı.")
+        has_user = bool(self.smtp_username)
+        has_password = bool(self.smtp_password.get_secret_value())
+        if has_user != has_password:
+            raise ValueError("SMTP_USERNAME ve SMTP_PASSWORD birlikte tanımlanmalı.")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

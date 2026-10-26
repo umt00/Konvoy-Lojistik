@@ -22,6 +22,7 @@ from app.core.config import Settings, get_settings
 from app.core.context import RequestContext, Role
 from app.core.db import get_session
 from app.core.errors import AppError, ErrorCode
+from app.core.mail import EmailSender, build_email_sender
 from app.services.auth_service import AuthService
 
 # auto_error=False: eksik/yanlış başlıkta FastAPI'nin kendi (zarf dışı) hatası yerine,
@@ -38,6 +39,21 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 def get_auth_service(session: SessionDep, settings: SettingsDep) -> AuthService:
     return AuthService(session, settings)
+
+
+def get_email_sender(settings: SettingsDep) -> EmailSender:
+    """Doğrulama kodlarını gönderecek e-posta göndericisi. Testlerde sahtesiyle değiştirilir."""
+    return build_email_sender(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        security=settings.smtp_security,
+        username=settings.smtp_username,
+        password=settings.smtp_password.get_secret_value(),
+        mail_from=settings.mail_from,
+    )
+
+
+EmailSenderDep = Annotated[EmailSender, Depends(get_email_sender)]
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]

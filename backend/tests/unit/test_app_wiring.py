@@ -18,6 +18,8 @@ DB_URL = "mssql+pyodbc://u:p@localhost:1433/ftl?driver=ODBC+Driver+18+for+SQL+Se
 
 def settings_for(env: str = "local", **overrides: object) -> Settings:
     values: dict[str, object] = {"database_url": DB_URL, "jwt_secret": SECRET, "app_env": env}
+    if env == "prod":  # prod'da MFA zorunlu: geçerli bir SMTP ayarı gerekir
+        values.update(mfa_enabled=True, smtp_host="smtp.example.com", mail_from="a@example.com")
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[arg-type]
 

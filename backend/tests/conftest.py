@@ -15,3 +15,7 @@ import os
 import secrets
 
 os.environ["JWT_SECRET"] = secrets.token_hex(32)
+# 2 adımlı doğrulama (MFA) varsayılan olarak AÇIKTIR (güvenli varsayılan). Testlerin çoğu tek
+# adımlı girişi sınar ve gerçek SMTP'ye ihtiyaç duymamalı; bu yüzden ortamda kapatılır.
+# MFA'yı sınayan testler kendi ayarlarını (mfa_enabled=True + sahte gönderici) açıkça kurar.
+os.environ["MFA_ENABLED"] = "false"

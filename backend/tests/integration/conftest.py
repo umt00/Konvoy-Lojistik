@@ -117,9 +117,11 @@ def create_account(engine: Engine) -> Iterator[Callable[..., Account]]:
 
     yield make
 
-    # Temizlik: önce kullanıcılar, sonra şirketler (yabancı anahtar sırası).
+    # Temizlik: önce kodlar, sonra kullanıcılar, sonra şirketler (yabancı anahtar sırası).
     if tenant_ids:
         with engine.begin() as connection:
             for tid in tenant_ids:
+                # login_codes, users'a bağlıdır: önce o silinir.
+                connection.execute(text("DELETE FROM login_codes WHERE tenant_id = :t"), {"t": tid})
                 connection.execute(text("DELETE FROM users WHERE tenant_id = :t"), {"t": tid})
                 connection.execute(text("DELETE FROM tenants WHERE id = :t"), {"t": tid})

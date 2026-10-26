@@ -53,10 +53,69 @@ def test_expire_minutes_must_be_positive() -> None:
 
 
 def test_docs_are_disabled_in_prod() -> None:
-    assert build(app_env="prod").docs_enabled is False
+    settings = build(app_env="prod", mfa_enabled=True, **SMTP)
+    assert settings.docs_enabled is False
 
 
 def test_cors_origins_are_split_and_trimmed() -> None:
     settings = build(cors_origins=" http://localhost:5173 , https://app.example.com ,")
     assert settings.cors_origin_list == ["http://localhost:5173", "https://app.example.com"]
     assert build().cors_origin_list == []
+
+
+# ----------------------------------------------------------------------------- MFA / SMTP
+
+SMTP = {"smtp_host": "smtp.gmail.com", "mail_from": "gonderen@gmail.com"}
+
+
+def test_mfa_defaults_are_safe_and_strict() -> None:
+    settings = build(mfa_enabled=True, **SMTP)
+    assert settings.mfa_enabled is True
+    assert settings.mfa_code_ttl_minutes == 10
+    assert settings.mfa_max_attempts == 5
+    assert settings.mfa_resend_cooldown_seconds == 60
+    assert settings.mfa_max_codes_per_hour == 5
+    assert settings.smtp_port == 587
+    assert settings.smtp_security == "starttls"
+
+
+def test_mfa_enabled_requires_smtp_host_and_sender() -> None:
+    with pytest.raises(ValidationError, match="SMTP_HOST"):
+        build(mfa_enabled=True)
+    with pytest.raises(ValidationError, match="MAIL_FROM"):
+        build(mfa_enabled=True, smtp_host="smtp.gmail.com")
+
+
+def test_mfa_can_be_disabled_outside_prod_without_smtp() -> None:
+    assert build(mfa_enabled=False).mfa_enabled is False
+
+
+def test_mfa_cannot_be_disabled_in_prod() -> None:
+    with pytest.raises(ValidationError, match="Prod"):
+        build(app_env="prod", mfa_enabled=False)
+
+
+def test_smtp_username_and_password_must_come_together() -> None:
+    with pytest.raises(ValidationError, match="birlikte"):
+        build(mfa_enabled=True, smtp_username="a@gmail.com", **SMTP)
+    with pytest.raises(ValidationError, match="birlikte"):
+        build(mfa_enabled=True, smtp_password="sadece-parola", **SMTP)
+
+
+def test_smtp_password_is_hidden_and_not_echoed_in_errors() -> None:
+    secret = "abcd-efgh-ijkl-mnop"
+    settings = build(mfa_enabled=True, smtp_username="a@gmail.com", smtp_password=secret, **SMTP)
+    assert secret not in repr(settings)
+    assert settings.smtp_password.get_secret_value() == secret
+    with pytest.raises(ValidationError) as info:
+        build(mfa_enabled=True, smtp_password=secret, **SMTP)  # kullanıcı adı eksik
+    assert secret not in str(info.value)
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["mfa_code_ttl_minutes", "mfa_max_attempts", "mfa_resend_cooldown_seconds", "smtp_port"],
+)
+def test_mfa_numbers_must_be_positive(field: str) -> None:
+    with pytest.raises(ValidationError):
+        build(**{field: 0})

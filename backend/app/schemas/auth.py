@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -31,12 +31,52 @@ class UserOut(BaseModel):
     role: Role
 
 
-class LoginData(BaseModel):
-    """Başarılı girişte dönen veri."""
+class LoginAuthenticated(BaseModel):
+    """Giriş TAMAMLANDI: erişim token'ı verildi (`status = "authenticated"`)."""
 
+    status: Literal["authenticated"] = "authenticated"
     access_token: str = Field(
         description="Korumalı uç noktalarda `Authorization: Bearer ...` olarak gönderilir."
     )
     token_type: Literal["bearer"] = "bearer"
     expires_in: int = Field(description="Token'ın geçerlilik süresi (saniye).")
     user: UserOut
+
+
+class MfaRequired(BaseModel):
+    """Parola doğru; e-postaya gelen kod bekleniyor (`status = "mfa_required"`)."""
+
+    status: Literal["mfa_required"] = "mfa_required"
+    challenge_token: str = Field(
+        description="Kodla birlikte `POST /auth/mfa/verify`a gönderilen kısa ömürlü bilet. "
+        "Erişim token'ı DEĞİLDİR; korumalı uç noktalarda çalışmaz."
+    )
+    expires_in: int = Field(description="Biletin ve kodun geçerlilik süresi (saniye).")
+    masked_email: str = Field(description="Kodun gönderildiği adres, maskeli (k***@gmail.com).")
+
+
+# `status` alanına bakarak iki yanıt biçiminden birini ayırır; OpenAPI'de de böyle görünür.
+LoginData = Annotated[LoginAuthenticated | MfaRequired, Field(discriminator="status")]
+
+
+class MfaVerifyRequest(BaseModel):
+    """E-postaya gelen kodu doğrulama isteği."""
+
+    challenge_token: str = Field(
+        min_length=1, max_length=2048, description="Giriş yanıtındaki bilet."
+    )
+    # Yalnızca 6 rakam. Desen hatasında girilen değer yanıta geri yazılmaz.
+    code: str = Field(pattern=r"^\d{6}$", description="E-postaya gelen 6 haneli kod.")
+
+
+class MfaResendRequest(BaseModel):
+    """Kodu yeniden gönderme isteği."""
+
+    challenge_token: str = Field(
+        min_length=1, max_length=2048, description="Giriş yanıtındaki bilet."
+    )
+
+
+class MfaResendData(BaseModel):
+    sent: bool = Field(description="Yeni kod gönderildi mi? Bekleme/saatlik sınırda false.")
+    retry_after_seconds: int = Field(description="Yeniden istemek için beklenecek süre (saniye).")

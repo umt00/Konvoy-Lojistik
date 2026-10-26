@@ -10,7 +10,7 @@ Yeni model eklendiğinde `Base.metadata` içinde olduğu için otomatik kapsama 
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import BigInteger, Boolean, Engine, Numeric, Unicode, text
+from sqlalchemy import CHAR, BigInteger, Boolean, Engine, Integer, Numeric, Unicode, text
 from sqlalchemy.dialects.mssql import DATETIME2
 from sqlalchemy.sql.type_api import TypeEngine
 
@@ -31,8 +31,12 @@ def describe(column_type: TypeEngine[object]) -> dict[str, object]:
     """ORM kolon tipini, veritabanında beklenen özelliklere çevirir."""
     if isinstance(column_type, BigInteger):
         return {"DATA_TYPE": "bigint"}
+    if isinstance(column_type, Integer):  # BigInteger yukarıda ayrıca ele alındı
+        return {"DATA_TYPE": "int"}
     if isinstance(column_type, Boolean):
         return {"DATA_TYPE": "bit"}
+    if isinstance(column_type, CHAR):
+        return {"DATA_TYPE": "char", "CHARACTER_MAXIMUM_LENGTH": column_type.length}
     if isinstance(column_type, Unicode):
         return {"DATA_TYPE": "nvarchar", "CHARACTER_MAXIMUM_LENGTH": column_type.length}
     if isinstance(column_type, Numeric):
