@@ -25,22 +25,24 @@ def test_asks_email_name_role_and_existing_company() -> None:
     args = fresh_args()
     create_admin.fill_interactively(
         args,
-        ask=scripted("Musteri@Sirket.com", "Ayşe Yılmaz", "2", "2"),  # OPERATOR, DEMO
+        ask=scripted("Musteri@Sirket.com", "Ayşe Yılmaz", "2", "1", "2"),  # OPERATOR, davet, DEMO
         tenants=TENANTS,
     )
     assert args.email == "musteri@sirket.com"
     assert args.full_name == "Ayşe Yılmaz"
     assert args.role == "OPERATOR"
+    assert args.invite is True  # "davet e-postası gönder" seçildi
     assert args.tenant_code == "DEMO"
 
 
 def test_blank_name_keeps_default() -> None:
     args = fresh_args()
     create_admin.fill_interactively(
-        args, ask=scripted("a@konvoytest.com", "", "1", "1"), tenants=TENANTS
+        args, ask=scripted("a@konvoytest.com", "", "1", "2", "1"), tenants=TENANTS
     )
     assert args.full_name == "Sistem Yöneticisi"
     assert args.role == "ADMIN"
+    assert args.invite is False  # "parolayı ben belirleyeyim" seçildi
     assert args.tenant_code == "ACME"
 
 
@@ -50,7 +52,9 @@ def test_asks_again_after_invalid_email_and_bad_menu_choice(
     args = fresh_args()
     create_admin.fill_interactively(
         args,
-        ask=scripted("bu-bir-eposta-degil", "iyi@konvoytest.com", "Ad", "9", "x", "3", "1"),
+        ask=scripted(
+            "bu-bir-eposta-degil", "iyi@konvoytest.com", "Ad", "9", "x", "3", "9", "1", "1"
+        ),
         tenants=TENANTS,
     )
     assert args.email == "iyi@konvoytest.com"
@@ -63,9 +67,17 @@ def test_new_company_collects_required_fields_and_validates_tax_number() -> None
     create_admin.fill_interactively(
         args,
         ask=scripted(
-            "yeni@konvoytest.com", "Veli", "1",
-            "3",                        # "Yeni şirket oluştur"
-            "bravo", "Bravo Lojistik", "Kadıköy VD", "123", "9876543210", "İstanbul",
+            "yeni@konvoytest.com",
+            "Veli",
+            "1",
+            "1",
+            "3",  # "Yeni şirket oluştur"
+            "bravo",
+            "Bravo Lojistik",
+            "Kadıköy VD",
+            "123",
+            "9876543210",
+            "İstanbul",
         ),
         tenants=TENANTS,
     )
@@ -80,3 +92,8 @@ def test_without_email_and_without_terminal_it_refuses(monkeypatch: pytest.Monke
     monkeypatch.setattr("sys.stdin.isatty", lambda: False)
     with pytest.raises(SystemExit, match="--email"):
         create_admin.main([])
+
+
+def test_invite_flag_defaults_to_password_mode_when_not_asked() -> None:
+    assert fresh_args().invite is False
+    assert create_admin.parse_args(["--email", "a@konvoytest.com", "--invite"]).invite is True

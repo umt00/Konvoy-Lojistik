@@ -14,6 +14,7 @@ from sqlalchemy import Engine, text
 
 from app.core.security import verify_password
 from scripts import create_admin
+from tests.integration.conftest import MailBox
 
 PASSWORD = "Test-Parola-123!"
 
@@ -26,7 +27,8 @@ def tenant_code(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterator[str
     with engine.begin() as connection:
         params = {"c": code}
         subquery = "SELECT id FROM tenants WHERE code = :c"
-        connection.execute(text(f"DELETE FROM login_codes WHERE tenant_id IN ({subquery})"), params)
+        for table in ("account_tokens", "login_codes"):
+            connection.execute(text(f"DELETE FROM {table} WHERE tenant_id IN ({subquery})"), params)
         connection.execute(text(f"DELETE FROM users WHERE tenant_id IN ({subquery})"), params)
         connection.execute(text("DELETE FROM tenants WHERE code = :c"), params)
 
@@ -88,3 +90,102 @@ def test_short_password_is_refused(tenant_code: str, monkeypatch: pytest.MonkeyP
     monkeypatch.setenv("CREATE_ADMIN_PASSWORD", "kisa")
     with pytest.raises(SystemExit, match="en az 10"):
         run("kisa@konvoytest.com", tenant_code)
+
+
+# --------------------------------------------------------------------------- davet modu (--invite)
+
+
+def invite_args(tenant_code: str, email: str, *extra: str):  # type: ignore[no-untyped-def]
+    return create_admin.parse_args(
+        [
+            "--email",
+            email,
+            "--tenant-code",
+            tenant_code,
+            "--invite",
+            "--full-name",
+            "Ayşe Yılmaz",
+            *extra,
+        ]
+    )
+
+
+def test_invite_mode_creates_an_inactive_user_and_sends_the_link(
+    engine: Engine, tenant_code: str, mailbox: MailBox, capsys: pytest.CaptureFixture[str]
+) -> None:
+    email = f"davetli-{uuid.uuid4().hex[:8]}@konvoytest.com"
+    args = invite_args(tenant_code, email, "--role", "ADMIN")
+
+    message = create_admin.create_invited_user(args, email, send=mailbox.send)
+
+    assert "davet edildi" in message and "yeni şirket açıldı" in message
+    assert len(mailbox.mails) == 1 and mailbox.mails[0].to == email
+    kind, token = mailbox.last_link()
+    assert kind == "invite" and token not in message
+    with engine.connect() as connection:
+        row = connection.execute(
+            text("SELECT role, is_active, full_name FROM users WHERE email = :e"), {"e": email}
+        ).one()
+    assert (row[0], bool(row[1]), row[2]) == ("ADMIN", False, "Ayşe Yılmaz")
+    assert token not in capsys.readouterr().out  # anahtar ekrana basılmaz
+
+
+def test_invite_mode_into_an_existing_company(
+    engine: Engine, tenant_code: str, mailbox: MailBox
+) -> None:
+    first = f"ilk-{uuid.uuid4().hex[:8]}@konvoytest.com"
+    second = f"ikinci-{uuid.uuid4().hex[:8]}@konvoytest.com"
+    create_admin.create_invited_user(invite_args(tenant_code, first), first, send=mailbox.send)
+
+    message = create_admin.create_invited_user(
+        invite_args(tenant_code, second, "--role", "FINANCE"), second, send=mailbox.send
+    )
+
+    assert "mevcut şirkete eklendi" in message
+    with engine.connect() as connection:
+        companies = connection.execute(
+            text("SELECT COUNT(DISTINCT tenant_id) FROM users WHERE email IN (:a, :b)"),
+            {"a": first, "b": second},
+        ).scalar_one()
+    assert companies == 1
+
+
+def test_invite_mode_refuses_a_taken_email_and_rolls_back_the_new_company(
+    engine: Engine, tenant_code: str, mailbox: MailBox
+) -> None:
+    taken = f"dolu-{uuid.uuid4().hex[:8]}@konvoytest.com"
+    run(taken, tenant_code)  # parola modu ile zaten kayıtlı
+    other_code = f"{tenant_code}X"[:20]
+    try:
+        with pytest.raises(SystemExit, match="Hiçbir şey yazılmadı"):
+            create_admin.create_invited_user(
+                invite_args(other_code, taken), taken, send=mailbox.send
+            )
+        assert mailbox.mails == []
+        with engine.connect() as connection:
+            created = connection.execute(
+                text("SELECT COUNT(*) FROM tenants WHERE code = :c"), {"c": other_code}
+            ).scalar_one()
+        assert created == 0  # yeni şirket de geri alındı
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM tenants WHERE code = :c"), {"c": other_code})
+
+
+def test_failed_mail_leaves_the_user_invited_and_explains_how_to_resend(
+    engine: Engine, tenant_code: str
+) -> None:
+    email = f"gonderilemedi-{uuid.uuid4().hex[:8]}@konvoytest.com"
+
+    def broken(_mail: object) -> None:
+        raise ConnectionRefusedError("sunucu kapalı")
+
+    with pytest.raises(SystemExit) as info:
+        create_admin.create_invited_user(invite_args(tenant_code, email), email, send=broken)
+
+    assert "GÖNDERİLEMEDİ" in str(info.value) and "resend-invite" in str(info.value)
+    with engine.connect() as connection:
+        active = connection.execute(
+            text("SELECT is_active FROM users WHERE email = :e"), {"e": email}
+        ).scalar_one()
+    assert not active  # davetli olarak kaldı, kaybolmadı

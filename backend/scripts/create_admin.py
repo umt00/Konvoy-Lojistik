@@ -15,9 +15,14 @@ Parola KOMUT SATIRINA YAZILMAZ (kabuk geçmişinde ve süreç listesinde görün
 kayıtlıysa hiçbir şey yazılmaz. `--role` ile rol seçilir (ADMIN, OPERATOR, FINANCE;
 varsayılan ADMIN).
 
+Davet modu (--invite): parola SORULMAZ; kişiye e-posta gider, KENDİ parolasını belirler. Yeni bir
+müşteri şirketin ilk yöneticisini açmanın önerilen yoludur (SMTP ayarı gerekir).
+
 Örnekler:
     # Hiç argüman vermeden: soruları sırayla sorar (e-posta, ad, rol, şirket, parola):
     ... create_admin.py        (ya da: scripts/add_user.sh)
+    # Davetle (parolayı kişi belirler; SMTP ayarı gerekir):
+    ... create_admin.py --email yonetici@sirket.com --tenant-code ACME --invite
     # İlk yönetici (şirketle birlikte açılır):
     ... create_admin.py --email yonetici@sirket.com
     # Mevcut şirkete bir çalışan ekle (parolayı sen belirlersin, o sonra kendi girişini yapar):
@@ -32,12 +37,20 @@ import getpass
 import os
 import sys
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 # `app` paketi backend/ klasöründedir; betik scripts/ içinden çalıştığı için yolu ekliyoruz.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.context import Role
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+    from app.core.mail import OutgoingMail
+    from app.models import Tenant
 
 MIN_PASSWORD_LENGTH = 10
 
@@ -53,6 +66,11 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         choices=[role.value for role in Role],
         default=Role.ADMIN.value,
         help="Kullanıcının rolü (varsayılan ADMIN).",
+    )
+    parser.add_argument(
+        "--invite",
+        action="store_true",
+        help="Parola sorma; kişiye davet e-postası gönder (kişi kendi parolasını belirler).",
     )
     parser.add_argument("--tenant-code", default="DEMO", help="Şirket kodu (kısa, benzersiz).")
     parser.add_argument("--tenant-title", default="Demo Nakliyat A.Ş.", help="Şirket unvanı.")
@@ -84,6 +102,27 @@ def validate_email(raw: str) -> str:
         raise SystemExit(f"Geçersiz e-posta: {exc.errors()[0]['msg']}") from exc
 
 
+def find_or_create_tenant(session: Session, args: argparse.Namespace) -> tuple[Tenant, bool]:
+    """Şirket koduyla şirketi bulur; yoksa verilen bilgilerle oluşturur. (şirket, yeni_mi) döner."""
+    from sqlalchemy import select
+
+    from app.models import Tenant
+
+    tenant = session.scalar(select(Tenant).where(Tenant.code == args.tenant_code))
+    if tenant is not None:
+        return tenant, False
+    tenant = Tenant(
+        code=args.tenant_code,
+        title=args.tenant_title,
+        tax_office=args.tax_office,
+        tax_number=args.tax_number,
+        address=args.address,
+    )
+    session.add(tenant)
+    session.flush()  # tenant.id'yi (IDENTITY) almak için
+    return tenant, True
+
+
 def create_admin(args: argparse.Namespace, email: str, password: str) -> str:
     """Kayıtları tek transaction'da yazar; ne yaptığını anlatan bir mesaj döndürür."""
     from sqlalchemy import select
@@ -91,25 +130,12 @@ def create_admin(args: argparse.Namespace, email: str, password: str) -> str:
 
     from app.core.db import get_engine
     from app.core.security import hash_password
-    from app.models import Tenant, User
+    from app.models import User
 
     with Session(get_engine()) as session, session.begin():
         if session.scalar(select(User.id).where(User.email == email)) is not None:
             raise SystemExit("Bu e-posta zaten kayıtlı; hiçbir şey yazılmadı.")
-
-        tenant = session.scalar(select(Tenant).where(Tenant.code == args.tenant_code))
-        created_tenant = tenant is None
-        if tenant is None:
-            tenant = Tenant(
-                code=args.tenant_code,
-                title=args.tenant_title,
-                tax_office=args.tax_office,
-                tax_number=args.tax_number,
-                address=args.address,
-            )
-            session.add(tenant)
-            session.flush()  # tenant.id'yi (IDENTITY) almak için
-
+        tenant, created_tenant = find_or_create_tenant(session, args)
         session.add(
             User(
                 tenant_id=tenant.id,
@@ -121,6 +147,69 @@ def create_admin(args: argparse.Namespace, email: str, password: str) -> str:
         )
         tenant_note = "yeni şirket açıldı" if created_tenant else "mevcut şirkete eklendi"
         return f"{args.role} oluşturuldu: {email} (şirket {args.tenant_code}, {tenant_note})"
+
+
+def create_invited_user(
+    args: argparse.Namespace,
+    email: str,
+    send: Callable[[OutgoingMail], None] | None = None,
+) -> str:
+    """Kullanıcıyı PASİF açar ve davet e-postası gönderir; kişi KENDİ parolasını belirler.
+
+    Kayıt ve davet anahtarı tek transaction'da yazılır; e-posta transaction bittikten sonra gider.
+    `send` testlerde sahte gönderici vermek içindir (varsayılan: .env'deki SMTP ayarı).
+    """
+    from sqlalchemy.orm import Session
+
+    from app.core.config import get_settings
+    from app.core.context import Role as RoleEnum
+    from app.core.db import get_engine
+    from app.core.errors import AppError
+    from app.core.mail import build_email_sender
+    from app.services.user_service import UserService
+
+    settings = get_settings()
+    now = datetime.now(UTC).replace(tzinfo=None)
+    try:
+        with Session(get_engine()) as session, session.begin():
+            tenant, created_tenant = find_or_create_tenant(session, args)
+            user, mail = UserService(session, settings).create_invitation(
+                tenant_id=tenant.id,
+                email=email,
+                full_name=args.full_name,
+                role=RoleEnum(args.role),
+                created_by=None,
+                now=now,
+            )
+            user_id = user.id
+    except AppError as exc:  # kayıtlı e-posta vb.: şirket oluşturma da geri alınır
+        raise SystemExit(f"{exc.message} Hiçbir şey yazılmadı.") from exc
+
+    tenant_note = "yeni şirket açıldı" if created_tenant else "mevcut şirkete eklendi"
+    summary = f"{args.role} davet edildi: {email} (şirket {args.tenant_code}, {tenant_note})"
+    sender = send or build_email_sender(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        security=settings.smtp_security,
+        username=settings.smtp_username,
+        password=settings.smtp_password.get_secret_value(),
+        mail_from=settings.mail_from,
+    ).send
+    try:
+        sender(mail)
+    except Exception as exc:  # her tür bağlantı/kimlik hatasını açıklamak bu betiğin işi
+        from scripts.send_test_mail import explain
+
+        raise SystemExit(
+            f"{summary}\nAMA davet e-postası GÖNDERİLEMEDİ ({type(exc).__name__}).\n"
+            f"{explain(exc)}\n"
+            f"Kullanıcı davetli olarak kaldı (no {user_id}). Ayarı düzeltince yönetici arayüzünden "
+            f"ya da Swagger'dan POST /api/v1/users/{user_id}/resend-invite ile yeniden gönderin."
+        ) from exc
+    return (
+        f"{summary}\nDavet e-postası gönderildi. Kişi bağlantıdan kendi parolasını belirleyecek "
+        f"({settings.invite_ttl_hours} saat geçerli)."
+    )
 
 
 ROLE_HELP = {
@@ -183,6 +272,15 @@ def fill_interactively(
 
     roles = list(ROLE_HELP)
     args.role = roles[pick(ask, "Rolü:", list(ROLE_HELP.values()))]
+    how = pick(
+        ask,
+        "Parolayı kim belirlesin?",
+        [
+            "Kişiye davet e-postası gönder: parolasını kendisi belirler (önerilen)",
+            "Parolayı şimdi ben belirleyeyim",
+        ],
+    )
+    args.invite = how == 0
 
     existing = list_tenants() if tenants is None else tenants
     labels = [f"{code}  {title}" for code, title in existing] + ["Yeni şirket oluştur"]
@@ -209,6 +307,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise SystemExit("--email verin ya da soruları görmek için bir terminalde çalıştırın.")
         fill_interactively(args)
     email = validate_email(args.email)
+    if args.invite:
+        print(create_invited_user(args, email))
+        return 0
     password = read_password()
     print(create_admin(args, email, password))
     return 0
