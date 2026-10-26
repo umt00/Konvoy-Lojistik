@@ -13,7 +13,11 @@ services:
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in .env}
       MSSQL_COLLATION: Turkish_100_CI_AS
     ports:
-      - "${MSSQL_PORT:-1433}:1433"
+      # 127.0.0.1: veritabanı YALNIZCA bu bilgisayardan erişilir. Önceden "1433:1433" yazılırdı ve
+      # bu, aynı ağdaki (Wi-Fi) herkesin `sa` parolası denemesine izin veriyordu. Sunucuya/LAN'a
+      # bilinçli olarak açmak istenirse (önerilmez) adresi buradan değiştirin; ortak kullanım için
+      # veritabanını açmak yerine API'yi paylaşın (bkz. deploy/README.md).
+      - "127.0.0.1:${MSSQL_PORT:-1433}:1433"
     volumes:
       - mssql-data:/var/opt/mssql
     healthcheck:

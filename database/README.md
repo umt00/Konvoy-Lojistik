@@ -39,6 +39,7 @@ docker compose exec db bash -c '/opt/mssql-tools18/bin/sqlcmd -C -I -S localhost
 
 Beklenen: **16 tablo** (14 iş tablosu + `document_counters` + `schema_migrations`), 48 yabancı anahtar.
 Bağlantı bilgisi (DBeaver / Azure Data Studio): `localhost,1433`, kullanıcı `sa`, şifre `.env`, veritabanı `ftl`, "Trust server certificate" açık.
+Veritabanı portu yalnızca **bu bilgisayara** (`127.0.0.1`) açıktır; ağdaki başkaları bağlanamaz. Ekiple ortak kullanım için veritabanını ağa açma, ortak API'yi kullan.
 
 ## Sık karşılaşılan sorunlar
 
