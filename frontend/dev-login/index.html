@@ -81,6 +81,34 @@
           <label for="password">Parola</label>
           <input id="password" type="password" autocomplete="current-password" required>
           <div class="row"><button id="btn-login" class="primary" type="submit">Devam</button></div>
+          <div class="row"><button id="btn-forgot-link" class="link" type="button">Parolamı unuttum</button></div>
+        </form>
+      </section>
+
+      <!-- PAROLAMI UNUTTUM -->
+      <section id="view-forgot" hidden>
+        <p class="step">Parola sıfırlama</p>
+        <p class="hint">E-posta adresinizi yazın; kayıtlıysa size bir sıfırlama bağlantısı göndeririz.</p>
+        <form id="form-forgot" novalidate>
+          <label for="forgot-email">E-posta</label>
+          <input id="forgot-email" type="email" autocomplete="username" inputmode="email" required>
+          <div class="row"><button id="btn-forgot" class="primary" type="submit">Bağlantı gönder</button></div>
+          <div class="row"><button id="btn-forgot-back" class="link" type="button">← Girişe dön</button></div>
+        </form>
+      </section>
+
+      <!-- PAROLA BELİRLE (davet ya da sıfırlama bağlantısından) -->
+      <section id="view-setpassword" hidden>
+        <p class="step" id="setpassword-step"></p>
+        <p class="hint" id="setpassword-hint"></p>
+        <form id="form-setpassword" novalidate>
+          <label for="new-password">Yeni parola</label>
+          <input id="new-password" type="password" autocomplete="new-password" required>
+          <label for="new-password-confirm">Yeni parola (tekrar)</label>
+          <input id="new-password-confirm" type="password" autocomplete="new-password" required>
+          <p class="hint">En az 10 karakter. E-posta adresinizi içermesin, "123456" gibi yaygın bir parola olmasın.</p>
+          <div class="row"><button id="btn-setpassword" class="primary" type="submit">Parolayı kaydet</button></div>
+          <div class="row"><button id="btn-setpassword-back" class="link" type="button">← Girişe dön</button></div>
         </form>
       </section>
 

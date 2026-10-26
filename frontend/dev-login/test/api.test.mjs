@@ -2,7 +2,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkCode, checkCredentials, createApiClient, errorText, formatDuration } from "../api.js";
+import {
+  checkCode,
+  checkCredentials,
+  checkNewPassword,
+  createApiClient,
+  errorText,
+  formatDuration,
+  parseLinkFragment,
+} from "../api.js";
 
 function envelope(data, status = 200) {
   return new Response(JSON.stringify({ success: true, data, error: null, meta: { request_id: "r1" } }), { status });
@@ -110,4 +118,44 @@ test("süre biçimi", () => {
   assert.equal(formatDuration(600), "10:00");
   assert.equal(formatDuration(-5), "00:00");
   assert.equal(formatDuration(3000.7), "50:00");
+});
+
+test("checkNewPassword: kısa, uzun ve uyuşmayan parolayı yakalar", () => {
+  assert.match(checkNewPassword("kisa", "kisa"), /en az 10/);
+  assert.match(checkNewPassword("a".repeat(129), "a".repeat(129)), /en fazla 128/);
+  assert.match(checkNewPassword("uzun-parola-1", "uzun-parola-2"), /aynı değil/);
+  assert.equal(checkNewPassword("uzun-parola-1", "uzun-parola-1"), null);
+});
+
+test("parseLinkFragment: yalnızca geçerli davet/sıfırlama parçasını kabul eder", () => {
+  const key = "A".repeat(43);
+  assert.deepEqual(parseLinkFragment(`#invite=${key}`), { kind: "invite", token: key });
+  assert.deepEqual(parseLinkFragment(`#reset=${key}`), { kind: "reset", token: key });
+  for (const bad of ["", "#", "#invite=", "#invite=kisa", `#other=${key}`, `#invite=${key}&x=1`, `#invite=${key}<`]) {
+    assert.equal(parseLinkFragment(bad), null, bad);
+  }
+});
+
+test("acceptInvite / resetPassword / forgotPassword doğru uç noktaya JSON gönderir", async () => {
+  const { calls, client } = recorder(() => envelope({ status: "password_set" }));
+  await client.acceptInvite("tok", "parola-12345");
+  await client.resetPassword("tok2", "parola-12345");
+  await client.forgotPassword("a@b.com");
+  assert.deepEqual(
+    calls.map((c) => [new URL(c.url).pathname, c.options.method, JSON.parse(c.options.body)]),
+    [
+      ["/api/v1/auth/accept-invite", "POST", { token: "tok", password: "parola-12345" }],
+      ["/api/v1/auth/reset-password", "POST", { token: "tok2", password: "parola-12345" }],
+      ["/api/v1/auth/forgot-password", "POST", { email: "a@b.com" }],
+    ],
+  );
+});
+
+test("errorText: parola kuralı ihlalinde sunucu mesajını gösterir", () => {
+  const error = {
+    code: "VALIDATION_ERROR",
+    message: "Parola çok yaygın.",
+    details: [{ field: "password", rule: "password_policy" }],
+  };
+  assert.equal(errorText(error), "Parola çok yaygın.");
 });
