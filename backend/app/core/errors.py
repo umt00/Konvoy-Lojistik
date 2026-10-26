@@ -1,0 +1,135 @@
+"""Merkezi hata yönetimi (CLAUDE.md: "structured, predictable error responses").
+
+Uygulamanın her yerinde hata `AppError(ErrorCode.X, "Türkçe mesaj")` ile fırlatılır; burada
+kayıtlı yakalayıcılar bunu standart yanıt zarfına (ADR-10) çevirir. Böylece endpoint'lerde
+dağınık `try/except` bloğu olmaz ve arayüz her hatada aynı biçimi görür.
+
+Hata kodları PROJECT_SOURCE §9.3'teki SABİT listedir. Arayüz metni `code`'a göre seçer, bu
+yüzden kodlar sonradan sessizce değiştirilmez/eklenmez.
+"""
+
+from __future__ import annotations
+
+import logging
+from enum import StrEnum
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.core.envelope import ErrorDetail, fail
+from app.core.middleware import request_id_of
+
+logger = logging.getLogger("app.errors")
+
+
+class ErrorCode(StrEnum):
+    """Bölüm 9.3: hata kodu -> HTTP durumu eşlemesi aşağıdaki `HTTP_STATUS` içindedir."""
+
+    UNAUTHORIZED = "UNAUTHORIZED"  # token yok/geçersiz, ya da giriş bilgisi hatalı
+    FORBIDDEN = "FORBIDDEN"  # giriş yapılmış ama rol yetkisiz
+    NOT_FOUND = "NOT_FOUND"  # kayıt yok VEYA başka tenant'a ait (varlığı sızdırılmaz)
+    VALIDATION_ERROR = "VALIDATION_ERROR"
+    INVALID_STATE_TRANSITION = "INVALID_STATE_TRANSITION"
+    NOTE_ALREADY_ISSUED = "NOTE_ALREADY_ISSUED"
+    NOTE_ALREADY_INVOICED = "NOTE_ALREADY_INVOICED"
+    SERIES_NOT_SELECTED = "SERIES_NOT_SELECTED"
+    SERIES_EXHAUSTED = "SERIES_EXHAUSTED"
+    CUSTOMER_MISMATCH = "CUSTOMER_MISMATCH"
+    CONCURRENT_MODIFICATION = "CONCURRENT_MODIFICATION"
+    INTERNAL_ERROR = "INTERNAL_ERROR"
+
+
+HTTP_STATUS: dict[ErrorCode, int] = {
+    ErrorCode.UNAUTHORIZED: 401,
+    ErrorCode.FORBIDDEN: 403,
+    ErrorCode.NOT_FOUND: 404,
+    ErrorCode.VALIDATION_ERROR: 422,
+    ErrorCode.INVALID_STATE_TRANSITION: 409,
+    ErrorCode.NOTE_ALREADY_ISSUED: 409,
+    ErrorCode.NOTE_ALREADY_INVOICED: 409,
+    ErrorCode.SERIES_NOT_SELECTED: 422,
+    ErrorCode.SERIES_EXHAUSTED: 409,
+    ErrorCode.CUSTOMER_MISMATCH: 422,
+    ErrorCode.CONCURRENT_MODIFICATION: 409,
+    ErrorCode.INTERNAL_ERROR: 500,
+}
+
+
+class AppError(Exception):
+    """Beklenen (iş kuralı / yetki / doğrulama) hata. Mesaj kullanıcıya gösterilebilir."""
+
+    def __init__(
+        self,
+        code: ErrorCode,
+        message: str,
+        details: list[ErrorDetail] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.details = details
+
+    @property
+    def status_code(self) -> int:
+        return HTTP_STATUS[self.code]
+
+
+def _respond(
+    request: Request,
+    code: ErrorCode,
+    message: str,
+    details: list[ErrorDetail] | None = None,
+) -> JSONResponse:
+    body = fail(code.value, message, request_id_of(request), details)
+    headers = {"WWW-Authenticate": "Bearer"} if code is ErrorCode.UNAUTHORIZED else None
+    return JSONResponse(
+        status_code=HTTP_STATUS[code],
+        content=body.model_dump(mode="json"),
+        headers=headers,
+    )
+
+
+async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+    return _respond(request, exc.code, exc.message, exc.details)
+
+
+async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # Pydantic hata sözlüğündeki "input" alanını KASITLI olarak almıyoruz: giriş isteğinde
+    # kullanıcının yazdığı parola burada geri yansıtılabilirdi.
+    details = [
+        ErrorDetail(
+            field=".".join(str(part) for part in error["loc"] if part != "body"),
+            rule=str(error["type"]),
+        )
+        for error in exc.errors()
+    ]
+    return _respond(request, ErrorCode.VALIDATION_ERROR, "İstek geçersiz.", details)
+
+
+async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """FastAPI/Starlette'in kendi ürettiği HTTP hatalarını (yol yok, yöntem yanlış...) çevirir."""
+    if exc.status_code == 401:
+        return _respond(request, ErrorCode.UNAUTHORIZED, "Kimlik doğrulaması gerekli.")
+    if exc.status_code == 403:
+        return _respond(request, ErrorCode.FORBIDDEN, "Bu işlem için yetkiniz yok.")
+    if exc.status_code == 404:
+        return _respond(request, ErrorCode.NOT_FOUND, "Kayıt bulunamadı.")
+    if exc.status_code >= 500:
+        return _respond(request, ErrorCode.INTERNAL_ERROR, "Beklenmeyen bir hata oluştu.")
+    return _respond(request, ErrorCode.VALIDATION_ERROR, "İstek geçersiz.")
+
+
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    # Ayrıntı (stack trace) yalnızca sunucu log'una yazılır, istemciye ASLA dönmez.
+    logger.exception("beklenmeyen hata request_id=%s", request_id_of(request), exc_info=exc)
+    return _respond(request, ErrorCode.INTERNAL_ERROR, "Beklenmeyen bir hata oluştu.")
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    """Yakalayıcıları uygulamaya kaydeder. `create_app()` içinde bir kez çağrılır."""
+    app.add_exception_handler(AppError, app_error_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(Exception, unhandled_exception_handler)

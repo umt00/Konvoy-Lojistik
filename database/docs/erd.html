@@ -27,7 +27,7 @@
 <header>
   <div>
     <h1>ERD: FTL Platformu</h1>
-    <small>ftl veritabanı, 6 migration. Otomatik üretildi.</small>
+    <small>ftl veritabanı, 7 migration. Otomatik üretildi.</small>
   </div>
   <div class="tools">
     <button id="out" title="Uzaklaştır">−</button>
@@ -48,6 +48,7 @@ erDiagram
     invoices |o--o{ ledger_entries : invoice_id
     parties ||--o{ ledger_entries : party_id
     ledger_entries |o--o{ ledger_entries : reversal_of_id
+    users ||--o{ login_codes : user_id
     parties |o--o{ transport_jobs : customer_id
     drivers |o--o{ transport_jobs : driver_id
     parties |o--o{ transport_jobs : receiver_id
@@ -143,6 +144,16 @@ erDiagram
         nvarchar_500 description "null"
         datetime2 created_at
         bigint created_by FK "null"
+    }
+    login_codes {
+        bigint id PK
+        bigint tenant_id FK
+        bigint user_id FK
+        char_64 code_hash
+        datetime2 expires_at
+        int attempts
+        datetime2 consumed_at "null"
+        datetime2 created_at
     }
     note_series {
         bigint id PK

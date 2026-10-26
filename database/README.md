@@ -27,8 +27,8 @@ Yararlı seçenekler: `backend/scripts/migrate.sh --status` (neyin uygulandığ�
 `migrate.sh` tekrar çalıştırılabilir (idempotent): uygulanmışları atlar, yenileri uygular. Beklenen çıktı:
 
 ```
-bitti: 6 uygulandı, 0 zaten güncel     # ilk çalıştırma
-bitti: 0 uygulandı, 6 zaten güncel     # sonraki çalıştırmalar
+bitti: 7 uygulandı, 0 zaten güncel     # ilk çalıştırma
+bitti: 0 uygulandı, 7 zaten güncel     # sonraki çalıştırmalar
 ```
 
 ## Kontrol
@@ -37,7 +37,7 @@ bitti: 0 uygulandı, 6 zaten güncel     # sonraki çalıştırmalar
 docker compose exec db bash -c '/opt/mssql-tools18/bin/sqlcmd -C -I -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d ftl -Q "SELECT COUNT(*) AS tablo FROM sys.tables"'
 ```
 
-Beklenen: 15 tablo (13 iş tablosu + `document_counters` + `schema_migrations`), 46 yabancı anahtar.
+Beklenen: **16 tablo** (14 iş tablosu + `document_counters` + `schema_migrations`), 48 yabancı anahtar.
 Bağlantı bilgisi (DBeaver / Azure Data Studio): `localhost,1433`, kullanıcı `sa`, şifre `.env`, veritabanı `ftl`, "Trust server certificate" açık.
 
 ## Sık karşılaşılan sorunlar
@@ -84,7 +84,7 @@ Migration dosyaları ortamdan bağımsızdır: içlerinde sunucu adı, veritaban
 2. **Bağlantıyı ortam değişkeniyle ver**, dosyaya yazma: `DATABASE_URL=mssql+pyodbc://kullanici:sifre@sunucu:1433/ftl?driver=ODBC+Driver+18+for+SQL+Server` (şifredeki özel karakterler `%40` gibi kodlanır). Sunucuda geçerli sertifika varsa `TrustServerCertificate` kullanma.
 3. **Tabloları kur:** `python scripts/migrate.py --no-create-db`. Önce `--status` ile ne uygulanacağına bak.
 4. **Yerelden veri taşıma:** Şema migration'la kurulur; veri gerekiyorsa `BACKUP DATABASE ... TO DISK` / `RESTORE` ya da `bcp` kullanılır. Migration'ı elle düzenleme.
-5. **Canlıya çıkmadan önce (yapılacak):** Uygulama `sa` ile bağlanmamalı. Yalnızca `ftl` içinde okuma/yazma yetkili ayrı bir veritabanı hesabı açılacak (yeni migration, `007`). Docker Compose yalnızca yerel geliştirme içindir; prod'da SQL Server ayrı kurulur.
+5. **Canlıya çıkmadan önce (yapılacak):** Uygulama `sa` ile bağlanmamalı. Yalnızca `ftl` içinde okuma/yazma yetkili ayrı bir veritabanı hesabı açılacak (yeni migration, `008`). Docker Compose yalnızca yerel geliştirme içindir; prod'da SQL Server ayrı kurulur.
 
 ## Ortak ortam
 
@@ -100,3 +100,4 @@ Herkesin yerel DB'si birbirinden bağımsızdır. Demo ve eşzamanlılık testle
 | 004_triggers.sql | İrsaliye değişmezliği, cari ve olay tabloları salt-ekleme |
 | 005_document_counters.sql | Sefer/fatura iç numarası sayacı (OQ-12) |
 | 006_invoice_item_job_consistency.sql | Fatura satırındaki `job_id`, irsaliyenin seferiyle aynı olmak zorunda |
+| 007_login_codes.sql | 2 adımlı doğrulama kodları (HMAC özeti, ömür, deneme sayısı, tek aktif kod) |

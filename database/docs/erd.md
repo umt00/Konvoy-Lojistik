@@ -1,6 +1,6 @@
 # ERD: FTL Platformu (otomatik üretildi)
 
-> Kaynak: `ftl` veritabanının katalog görünümleri, 6 migration uygulanmış.
+> Kaynak: `ftl` veritabanının katalog görünümleri, 7 migration uygulanmış.
 > Bu dosyayı elle düzenleme. Yeniden üret: `scripts/generate_erd.py`.
 > Tarayıcıda görmek için: `erd.html` dosyasını aç.
 
@@ -20,6 +20,7 @@ erDiagram
     invoices |o--o{ ledger_entries : invoice_id
     parties ||--o{ ledger_entries : party_id
     ledger_entries |o--o{ ledger_entries : reversal_of_id
+    users ||--o{ login_codes : user_id
     parties |o--o{ transport_jobs : customer_id
     drivers |o--o{ transport_jobs : driver_id
     parties |o--o{ transport_jobs : receiver_id
@@ -115,6 +116,16 @@ erDiagram
         nvarchar_500 description "null"
         datetime2 created_at
         bigint created_by FK "null"
+    }
+    login_codes {
+        bigint id PK
+        bigint tenant_id FK
+        bigint user_id FK
+        char_64 code_hash
+        datetime2 expires_at
+        int attempts
+        datetime2 consumed_at "null"
+        datetime2 created_at
     }
     note_series {
         bigint id PK
@@ -275,6 +286,8 @@ erDiagram
 | ledger_entries | tenant_id, party_id | parties | required |
 | ledger_entries | tenant_id, reversal_of_id | ledger_entries | optional |
 | ledger_entries | tenant_id | tenants | required |
+| login_codes | tenant_id | tenants | required |
+| login_codes | tenant_id, user_id | users | required |
 | note_series | tenant_id, created_by | users | optional |
 | note_series | tenant_id | tenants | required |
 | parties | tenant_id, created_by | users | optional |

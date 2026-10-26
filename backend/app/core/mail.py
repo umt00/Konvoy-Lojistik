@@ -1,0 +1,167 @@
+"""E-posta gönderimi (2 adımlı doğrulama kodları için).
+
+Tasarım:
+  * `EmailSender` bir ARAYÜZDÜR (Protocol). Uygulama yalnızca bunu bilir; gerçek gönderici
+    (SMTP) ya da test için sahte gönderici ona takılır. Sağlayıcı değişirse (Gmail -> başka bir
+    e-posta hizmeti) yalnızca `.env` ayarı değişir, kod değişmez.
+  * Gönderim, yanıt döndükten SONRA arka planda yapılır (api katmanında `BackgroundTasks`).
+    Böylece yavaş bir SMTP sunucusu giriş yanıtını yavaşlatmaz ve "e-posta gönderildi mi?"
+    süre farkından anlaşılamaz.
+  * Gönderim hatası kullanıcıya iletilemez (yanıt çoktan gitti); yalnızca sunucu log'una
+    HATA TÜRÜ yazılır. Kod, şifre, alıcı adresi log'a yazılmaz. Kullanıcı "yeniden gönder"
+    ile tekrar dener.
+
+Gmail için: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURITY=starttls`,
+`SMTP_USERNAME=<gmail adresi>`, `SMTP_PASSWORD=<16 haneli UYGULAMA ŞİFRESİ>` (normal Gmail
+şifresi çalışmaz; ayrıntı: backend/README.md).
+"""
+
+from __future__ import annotations
+
+import logging
+import smtplib
+import ssl
+from dataclasses import dataclass, field
+from email.message import EmailMessage
+from typing import Literal, Protocol
+
+logger = logging.getLogger("app.mail")
+
+SmtpSecurity = Literal["starttls", "ssl", "none"]
+# Yanıt süresini bloklamamak ve takılı bir sunucuda sonsuza beklememek için.
+SMTP_TIMEOUT_SECONDS = 10.0
+
+
+@dataclass(frozen=True, slots=True)
+class OutgoingMail:
+    """Gönderilecek bir e-posta. Gövde kod içerdiğinden `repr`/log çıktısında görünmez."""
+
+    to: str
+    subject: str
+    body: str = field(repr=False)
+
+
+class EmailSender(Protocol):
+    """E-posta gönderen her şeyin sağlaması gereken tek metot."""
+
+    def send(self, mail: OutgoingMail) -> None: ...
+
+
+class SmtpEmailSender:
+    """Standart SMTP ile gönderir (Gmail, Mailpit, kurumsal SMTP...)."""
+
+    def __init__(
+        self,
+        *,
+        host: str,
+        port: int,
+        security: SmtpSecurity,
+        username: str,
+        password: str,
+        mail_from: str,
+        timeout: float = SMTP_TIMEOUT_SECONDS,
+    ) -> None:
+        self._host = host
+        self._port = port
+        self._security = security
+        self._username = username
+        self._password = password
+        self._mail_from = mail_from
+        self._timeout = timeout
+
+    def send(self, mail: OutgoingMail) -> None:
+        message = EmailMessage()
+        message["From"] = self._mail_from
+        message["To"] = mail.to
+        message["Subject"] = mail.subject
+        message.set_content(mail.body)
+
+        # create_default_context: sunucu sertifikasını ve alan adını DOĞRULAR (varsayılan güvenli).
+        context = ssl.create_default_context()
+        if self._security == "ssl":
+            with smtplib.SMTP_SSL(
+                self._host, self._port, timeout=self._timeout, context=context
+            ) as server:
+                self._login_and_send(server, message)
+            return
+        with smtplib.SMTP(self._host, self._port, timeout=self._timeout) as server:
+            if self._security == "starttls":
+                server.starttls(context=context)
+            self._login_and_send(server, message)
+
+    def _login_and_send(self, server: smtplib.SMTP, message: EmailMessage) -> None:
+        if self._username:
+            self._authenticate(server)
+        server.send_message(message)
+
+    def _authenticate(self, server: smtplib.SMTP) -> None:
+        """TEK bir yöntemle giriş yapar (PLAIN, yoksa LOGIN).
+
+        Neden `server.login()` değil? `login()` ilk yöntem reddedilince (yanlış şifre) bir sonrakini
+        dener. Gmail ilk reddin ardından bağlantıyı kapattığı için gerçek hata ("535 şifre
+        kabul edilmedi") gizlenir ve yerine "bağlantı beklenmedik biçimde kapandı" görünür.
+        Tek yöntemle gerçek hata (SMTPAuthenticationError) olduğu gibi yüzeye çıkar.
+        """
+        server.ehlo_or_helo_if_needed()
+        advertised = server.esmtp_features.get("auth", "").upper().split()
+        server.user, server.password = self._username, self._password
+        if "PLAIN" in advertised:
+            server.auth("PLAIN", server.auth_plain)
+        elif "LOGIN" in advertised:
+            server.auth("LOGIN", server.auth_login)
+        else:
+            raise smtplib.SMTPNotSupportedError("Sunucu PLAIN/LOGIN giriş yöntemini sunmuyor.")
+
+
+class UnconfiguredEmailSender:
+    """SMTP ayarı yokken kullanılır (MFA kapalı geliştirme). Gönderilmeye kalkılırsa hata verir."""
+
+    def send(self, mail: OutgoingMail) -> None:
+        raise RuntimeError("SMTP yapılandırılmamış (SMTP_HOST boş)")
+
+
+def build_email_sender(
+    *,
+    host: str,
+    port: int,
+    security: SmtpSecurity,
+    username: str,
+    password: str,
+    mail_from: str,
+) -> EmailSender:
+    """Ayarlardan gönderici üretir; SMTP_HOST boşsa gönderilemeyen sahte gönderici döner."""
+    if not host:
+        return UnconfiguredEmailSender()
+    return SmtpEmailSender(
+        host=host,
+        port=port,
+        security=security,
+        username=username,
+        password=password,
+        mail_from=mail_from,
+    )
+
+
+def deliver(sender: EmailSender, mail: OutgoingMail) -> None:
+    """Postayı gönderir; hata olursa YUTAR ve yalnızca hata türünü log'lar.
+
+    Arka plan görevi olarak çağrılır: burada fırlatılan bir hata kullanıcıya dönemez, sadece
+    sunucu log'unu kirletirdi. Ayrıntı (adres, kod) bilerek log'a yazılmaz.
+    """
+    try:
+        sender.send(mail)
+    except Exception as exc:  # SMTP, ağ, TLS, kimlik doğrulama: hepsi aynı şekilde ele alınır
+        logger.error("doğrulama e-postası gönderilemedi: %s", type(exc).__name__)
+
+
+def build_login_code_mail(*, to: str, code: str, ttl_minutes: int) -> OutgoingMail:
+    """Giriş doğrulama kodu e-postasını (Türkçe, düz metin) hazırlar."""
+    body = (
+        "Merhaba,\n\n"
+        "Konvoy'a giriş için doğrulama kodunuz:\n\n"
+        f"    {code}\n\n"
+        f"Bu kod {ttl_minutes} dakika geçerlidir ve yalnızca bir kez kullanılabilir.\n\n"
+        "Bu girişi siz yapmadıysanız kodu kimseyle paylaşmayın ve parolanızı değiştirin.\n\n"
+        "Konvoy"
+    )
+    return OutgoingMail(to=to, subject="Konvoy giriş doğrulama kodunuz", body=body)

@@ -1,0 +1,203 @@
+# Backend (FastAPI)
+
+Python 3.12 · FastAPI · SQLAlchemy 2.0 (senkron) · pyodbc · PyJWT · Argon2.
+Kurallar: [docs/PROJECT_SOURCE.md](../docs/PROJECT_SOURCE.md). Veritabanı kurulumu: [database/README.md](../database/README.md).
+
+## Yerelde çalıştırma ve Swagger
+
+Önce veritabanı ayakta ve migration'lar uygulanmış olmalı ([database/README.md](../database/README.md)).
+
+```bash
+cd backend
+
+# 1) .env dosyanda (repo kökü) şunlar olmalı. .env.example'a bak; JWT_SECRET'ı kendin üret:
+#      DATABASE_URL=...   APP_ENV=local   JWT_SECRET=$(openssl rand -hex 32)
+
+# 2) İlk kullanıcıyı oluştur (parolayı sorar, ekranda görünmez, en az 10 karakter):
+source scripts/_env.sh && .venv/bin/python scripts/create_admin.py --email siz@gmail.com
+
+# 3) Sunucuyu başlat:
+scripts/dev.sh                 # http://localhost:8000/docs
+```
+
+> **E-posta adresi önemli:** 2 adımlı doğrulama açıkken kod bu adrese gider. Gerçekten erişebildiğin
+> bir adres kullan (kendi Gmail'in gibi).
+
+### Kullanıcı (hesap) ekleme
+
+Henüz "kullanıcı ekle" uç noktası/ekranı yok; hesaplar terminalden açılır. Parolayı **sen belirlersin** (kullanıcı
+sonra kendi girişini bu parolayla yapar), kod o kişinin e-postasına gider. **En kolayı, soruları soran komut:**
+
+```bash
+backend/scripts/add_user.sh      # e-posta, ad, rol, şirket (listeden ya da yeni), parola
+```
+
+Argümanla da verilebilir (soru sormaz):
+
+```bash
+source scripts/_env.sh
+# Mevcut şirkete (örn. DEMO) yeni kullanıcı; rol: ADMIN | OPERATOR | FINANCE
+.venv/bin/python scripts/create_admin.py --email kisi@sirket.com --tenant-code DEMO --role OPERATOR --full-name "Ayşe Yılmaz"
+```
+
+Yeni bir **şirket** (tenant) açmak için yeni bir `--tenant-code` ver (ve gerekirse `--tenant-title`, `--tax-number`).
+E-posta adresi gerçek ve kullanıcının erişebildiği bir adres olmalı: 2 adımlı doğrulama kodu oraya gider.
+
+### Swagger'da giriş yapma (2 adımlı doğrulama KAPALIYSA: `MFA_ENABLED=false`)
+1. **http://localhost:8000/docs** adresini aç.
+2. **`POST /api/v1/auth/login`** → **Try it out**, e-posta ve parolanı yaz → **Execute**.
+3. Yanıttaki `data.access_token` değerini (tırnaksız) kopyala.
+4. Sağ üstteki **Authorize** düğmesine yapıştır, onayla.
+5. **`GET /api/v1/auth/me`** → **Execute**. Kendi bilgin dönüyorsa giriş çalışıyor.
+
+### Swagger'da giriş yapma (2 adımlı doğrulama AÇIKSA: `MFA_ENABLED=true`)
+1. **`POST /api/v1/auth/login`** → e-posta + parola → **Execute**. Yanıtta `"status": "mfa_required"`,
+   `challenge_token` ve `masked_email` gelir. **E-postana 6 haneli bir kod gönderildi.**
+2. **http://localhost:8025** (Mailpit posta kutusu) adresini aç, **"Konvoy giriş doğrulama kodunuz"** mailine tıkla ve kodu kopyala.
+   (Gerçek SMTP kullanıyorsan kendi gelen kutuna bak, gelmediyse spam klasörüne.)
+3. `challenge_token` değerini kopyala.
+4. **`POST /api/v1/auth/mfa/verify`** → gövdeye şunu yaz → **Execute**:
+   ```json
+   { "challenge_token": "<kopyaladığın bilet>", "code": "123456" }
+   ```
+5. Yanıttaki `data.access_token` değerini kopyala → **Authorize**'a yapıştır → `GET /api/v1/auth/me`.
+
+Kod **10 dakika** geçerli, **tek kullanımlık**. 5 yanlış denemede kod yanar (yeniden `login` gerekir).
+Kod gelmediyse **`POST /api/v1/auth/mfa/resend`** (60 sn beklemeden sonra; saatte en fazla 5 kod).
+
+## 2 adımlı doğrulama (2FA, e-posta kodu)
+
+Giriş: **1) e-posta + parola, 2) e-postaya gelen 6 haneli kod**.
+
+```
+POST /auth/login       -> parola doğru -> kod e-postaya gider -> {status: "mfa_required", challenge_token}
+POST /auth/mfa/verify  -> {challenge_token, code}             -> {status: "authenticated", access_token}
+POST /auth/mfa/resend  -> {challenge_token}                   -> {sent, retry_after_seconds}
+```
+
+`login` yanıtındaki `status` alanı ekranı belirler (frontend `mfa_required` görünce "kodu gir" ekranını açar).
+
+### Ayarlar (`.env`)
+| Değişken | Anlamı | Varsayılan |
+|---|---|---|
+| `MFA_ENABLED` | 2 adımlı doğrulama açık mı | `true` (prod'da kapatılamaz) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` | Posta sunucusu; `SMTP_SECURITY`: `starttls` (587), `ssl` (465) ya da `none` | `""`, `587`, `starttls` |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | SMTP girişi (ikisi birlikte; şifre gizli) | boş |
+| `MAIL_FROM` | Gönderen adres (Gmail'de `SMTP_USERNAME` ile aynı) | boş |
+| `MFA_CODE_TTL_MINUTES` | Kodun ve biletin ömrü | `10` |
+| `MFA_MAX_ATTEMPTS` | Bir koddaki yanlış deneme sınırı | `5` |
+| `MFA_RESEND_COOLDOWN_SECONDS` | İki kod arası bekleme | `60` |
+| `MFA_MAX_CODES_PER_HOUR` | Kullanıcı başına saatlik kod sınırı | `5` |
+
+`MFA_ENABLED=true` iken `SMTP_HOST` ve `MAIL_FROM` yoksa uygulama **açılmaz** (hata mesajı nedenini söyler).
+
+### E-posta nereye gider?
+
+**Geliştirme (varsayılan, hesap/şifre gerekmez): Mailpit.** `docker compose up -d mail` ile açılan sahte posta kutusudur.
+Kodlar gerçek e-postaya **gitmez**, **http://localhost:8025** adresinde görünür. `.env` değerleri (`.env.example`'da hazır):
+```
+MFA_ENABLED=true
+SMTP_HOST=localhost
+SMTP_PORT=1025
+SMTP_SECURITY=none
+MAIL_FROM=noreply@konvoy.local
+```
+Mailpit mesajları bellekte tutar; konteyner yeniden başlayınca silinir. Yalnızca bu bilgisayardan erişilir.
+
+**Gerçek e-posta (Gmail): tek komut, soruları sorar.** Yalnızca BİR KEZ yapılır (müşteri başına değil):
+```bash
+backend/scripts/setup_mail.sh          # Gmail adresini ve uygulama şifresini sorar, test postası yollar, .env'i yazar
+backend/scripts/setup_mail.sh --preset mailpit   # yerel sahte kutuya geri dön
+```
+Uygulama şifresini (16 harf) Google'dan **önce** almalısın:
+1. Telefondan **2 Adımlı Doğrulama** açık olmalı: myaccount.google.com → **Güvenlik** → "2 Adımlı Doğrulama". Kapalıysa
+   uygulama şifreleri sayfası hiç görünmez.
+2. Açıkken doğrudan **https://myaccount.google.com/apppasswords** adresine git (menüde ya da arama kutusunda
+   "Uygulama şifreleri" yaz). Ad ver (örn. Konvoy) → **Oluştur** → 16 harfli şifreyi kopyala.
+3. "Bu ayar hesabınız için kullanılamıyor" yazıyorsa: 2 Adımlı Doğrulama kapalıdır; ya da hesap bir işyeri/okul (Google
+   Workspace) hesabıdır ve yöneticisi kapatmıştır; ya da "Gelişmiş Koruma" açıktır. Bu durumda kişisel bir Gmail hesabı
+   kullan ya da başka bir SMTP hizmeti seç.
+
+Elle yapmak istersen (kod aynıdır, yalnızca `.env`/ortam değişkeni değişir):
+Gmail örneği (Google hesabında 2 Adımlı Doğrulama + 16 haneli **uygulama şifresi** gerekir; normal şifre çalışmaz):
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURITY=starttls
+SMTP_USERNAME=senin@gmail.com
+SMTP_PASSWORD=<uygulama şifresi, boşluksuz>
+MAIL_FROM=senin@gmail.com
+```
+Uygulama şifresi: myaccount.google.com/apppasswords. Ayarı denemek için (giriş akışından bağımsız):
+```bash
+source scripts/_env.sh && .venv/bin/python scripts/send_test_mail.py --to senin@gmail.com
+```
+`535` hatası = kullanıcı adı/uygulama şifresi yanlış; zaman aşımı = port/ağ. Canlıda kendi alan adınla güvenilir bir
+e-posta sağlayıcısı kullan; Gmail yalnızca deneme içindir.
+
+### Güvenlik özeti
+* **İki ayrı token:** `access` (korumalı uç noktalar) ve `mfa` ("doğrulama bileti", yalnız kod doğrulamaya yarar, rol taşımaz). Farklı anahtarlarla imzalanır; biri diğerinin yerine geçemez.
+* **Kod:** 6 hane, kriptografik rastgele. Veritabanında düz değil **HMAC özeti** olarak saklanır (`login_codes`), log'a/yanıta yazılmaz, sabit sürede karşılaştırılır.
+* **Sınırlar:** 10 dk ömür, 5 yanlış denemede yanma, 60 sn bekleme, saatte 5 kod. Paralel tahminler sayaçı aşamaz (satır kilidi).
+* **Mail yanıttan sonra gönderilir:** yanıt süresi e-postanın varlığını ele vermez; gönderim hatası yalnızca sunucu log'una (tür adıyla) yazılır.
+* **MFA açıkken** yalnızca parolayla alınmış eski token'lar da geçersizdir.
+* **Sınırlama:** e-posta kutusu ele geçirilirse ikinci faktör de düşer. Daha güçlüsü authenticator uygulaması (TOTP) olur; `amr` claim'i buna hazırdır.
+
+## Testler
+
+```bash
+scripts/test.sh tests/unit         # veritabanı gerekmez
+scripts/test.sh                    # hepsi; entegrasyon testleri gerçek SQL Server ister, ulaşılamazsa ATLANIR
+```
+
+Testlerde gerçek e-posta GİTMEZ (sahte gönderici) ve `JWT_SECRET` her çalışmada rastgele üretilir.
+Kalite kapısı (PR'dan önce): `uv run ruff check`, `uv run mypy`, `scripts/test.sh`.
+macOS'ta `uv` komutu `.python-version` (3.12) pyenv'de kurulu değilse hata verir: `pyenv install 3.12`.
+
+## Mimari (ADR-06)
+
+```
+api/  ->  services/  ->  repositories/  ->  models/        core/ ve schemas/ yan katmanlar
+```
+
+| Klasör | Görev |
+|---|---|
+| `app/api` | İnce uç noktalar; iş kuralı yok. `deps.py`: kimlik doğrulama bağımlılıkları |
+| `app/services` | İş kuralları ve transaction sınırı (`with session.begin():`) |
+| `app/repositories` | Veri erişimi; `TenantRepository` her sorguya `tenant_id` ekler |
+| `app/models` | Veritabanı şemasına ELLE eşli ORM (`relationship` yok, OQ-13) |
+| `app/schemas` | İstek/yanıt şemaları (Swagger bunlardan üretilir) |
+| `app/core` | Ayarlar, güvenlik (JWT/parola/kod), e-posta, hata yönetimi, yanıt zarfı, veritabanı bağlantısı |
+
+Her yanıt aynı zarfı kullanır: `{ success, data, error, meta{request_id} }`. Hata kodları sabittir
+(`app/core/errors.py`, PROJECT_SOURCE §9.3).
+
+## Giriş sistemi nasıl çalışır
+
+```
+login (parola)  ->  [MFA açıksa: e-posta kodu]  ->  JWT (kim, hangi şirket, rol, giriş yöntemi, süre)
+her istek       ->  JWT'yi doğrula  ->  kullanıcıyı veritabanıyla TEKRAR doğrula  ->  RequestContext
+```
+
+* Erişim token'ı yalnızca HS256, 8 saat. İçinde: `sub`, `tid`, `role`, `amr` (`["pwd"]` ya da `["pwd","otp"]`), `typ`, `iat`, `exp`.
+* Her istekte kullanıcı veritabanından okunur: pasife alınan kullanıcı/şirket ya da değişen rol token'ı geçersiz kılar.
+* Başarısız girişte (e-posta yok, parola yanlış, hesap pasif) hep aynı `401` ve aynı mesaj döner; yanıt süresi de eşitlenir.
+* Başka şirketin kaydı için `404` döner (varlığı sızdırılmaz). `tenant_id` yalnızca token'dan gelir.
+* Yeni korumalı router: `APIRouter(dependencies=[Depends(get_current_context)])`. Rol sınırı: `Depends(require_roles(Role.ADMIN))`.
+* Yeni bir giriş yöntemi (ör. authenticator): yeni bir kimlik kanıtlama metodu yaz, sonunda **aynı `issue_token`**'ı çağır.
+
+### `JWT_SECRET` güvenliği
+* Rastgele ve en az 32 karakter; yer tutucuyla uygulama **açılmaz**. Üretmek için: `openssl rand -hex 32`.
+* Yalnızca `.env` (gitignore'da) ya da prod'da ortam değişkeni/secret yöneticisi. Repoya, log'a, sohbete, ekran görüntüsüne girmez.
+* Kodda `SecretStr`: yazdırılsa bile `**********` görünür. Testler her çalışmada rastgele geçici anahtar kullanır.
+* Kod özetleri ve doğrulama bileti de bu anahtardan türetilmiş anahtarlarla üretilir. Sızdığından şüphelenirsen
+  değiştir: mevcut tüm token'lar ve bekleyen kodlar anında geçersiz olur (herkes yeniden giriş yapar).
+* `SMTP_PASSWORD` de aynı şekilde gizlidir (`SecretStr`, yalnızca `.env`/ortam değişkeni).
+
+## Bilinen eksikler (unutulmasın)
+
+* **Parola deneme sınırı yok (OQ-21):** parola adımında brute-force koruması canlıya/ortak sunucuya çıkmadan önce eklenecek. (Kod adımının kendi sınırları vardır.)
+* Yenileme token'ı yok (ADR-09, MVP): token bitince yeniden giriş.
+* Parola değiştirme/sıfırlama ve kullanıcı ekleme uç noktaları henüz yok (ilk yönetici `create_admin.py` ile açılır).
+* Authenticator uygulaması (TOTP) ve kurtarma kodları yok.
+* Uygulama veritabanına `sa` ile bağlanıyor; canlıdan önce kısıtlı hesap (`008`).

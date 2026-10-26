@@ -28,11 +28,28 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: mssql+pyodbc://sa:${MSSQL_SA_PASSWORD}@db:1433/ftl?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
+      # Konteyner içinden posta sunucusuna servis adıyla ("mail") ulaşılır, localhost ile değil.
+      SMTP_HOST: mail
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: none
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      mail:
+        condition: service_started
+
+  # Yerel SAHTE posta kutusu (yalnızca geliştirme): 2 adımlı doğrulama kodları gerçek e-postaya
+  # GİTMEZ, burada görünür. Web arayüzü: http://localhost:8025   SMTP: localhost:1025
+  # Hesap/şifre gerekmez. Yalnızca bu bilgisayardan erişilir (127.0.0.1). Mesajlar bellekte tutulur,
+  # konteyner yeniden başlayınca silinir. Canlıda bu servis KULLANILMAZ; gerçek SMTP ayarı verilir.
+  mail:
+    image: axllent/mailpit:v1.32.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   # web: added when frontend/ is initialised (owner: UI Dev).
 
