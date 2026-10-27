@@ -78,6 +78,12 @@ class Settings(BaseSettings):
     account_token_cooldown_seconds: int = 60
     account_token_max_per_hour: int = 5
 
+    # --- Parola deneme sınırı (OQ-21). E-posta başına ve IP başına, pencere içinde ---
+    login_max_failures: int = 5
+    login_ip_max_failures: int = 30
+    login_window_minutes: int = 15
+    login_lock_minutes: int = 15
+
     # --- E-posta (SMTP). Gmail: smtp.gmail.com, 587, starttls, uygulama şifresi ---
     smtp_host: str = ""
     smtp_port: int = 587
@@ -86,6 +92,9 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     # Gönderen adresi. Gmail'de kullanıcı adıyla aynı olmalıdır.
     mail_from: str = ""
+    # Alıcının gördüğü gönderen adı: "Konvoy <hesap@gmail.com>". İsteğe bağlı yanıt adresi.
+    mail_from_name: str = "Konvoy"
+    mail_reply_to: str = ""
 
     @field_validator("jwt_secret")
     @classmethod
@@ -115,6 +124,10 @@ class Settings(BaseSettings):
         "reset_ttl_minutes",
         "account_token_cooldown_seconds",
         "account_token_max_per_hour",
+        "login_max_failures",
+        "login_ip_max_failures",
+        "login_window_minutes",
+        "login_lock_minutes",
         "smtp_port",
     )
     @classmethod
@@ -122,6 +135,23 @@ class Settings(BaseSettings):
         if value < 1:
             raise ValueError("Bu ayar en az 1 olmalı.")
         return value
+
+    @field_validator("mail_from_name")
+    @classmethod
+    def from_name_must_be_plain_text(cls, value: str) -> str:
+        """Başlığa yazılacağı için satır sonu/kontrol karakteri taşımamalı (başlık enjeksiyonu)."""
+        cleaned = value.strip()
+        if any(ord(char) < 32 or ord(char) == 127 for char in cleaned) or len(cleaned) > 80:
+            raise ValueError("MAIL_FROM_NAME kontrol karakteri içeremez, en çok 80 karakter olur.")
+        return cleaned
+
+    @field_validator("mail_reply_to")
+    @classmethod
+    def reply_to_must_be_an_address(cls, value: str) -> str:
+        cleaned = value.strip()
+        if cleaned and ("@" not in cleaned or any(c in cleaned for c in "\r\n<>,; ")):
+            raise ValueError("MAIL_REPLY_TO geçerli tek bir e-posta adresi olmalı.")
+        return cleaned
 
     @field_validator("app_public_url")
     @classmethod

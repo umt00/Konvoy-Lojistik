@@ -38,6 +38,7 @@ class ErrorCode(StrEnum):
     SERIES_EXHAUSTED = "SERIES_EXHAUSTED"
     CUSTOMER_MISMATCH = "CUSTOMER_MISMATCH"
     CONCURRENT_MODIFICATION = "CONCURRENT_MODIFICATION"
+    RATE_LIMITED = "RATE_LIMITED"  # çok fazla hatalı deneme; Retry-After başlığı süreyi verir
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
@@ -53,6 +54,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.SERIES_EXHAUSTED: 409,
     ErrorCode.CUSTOMER_MISMATCH: 422,
     ErrorCode.CONCURRENT_MODIFICATION: 409,
+    ErrorCode.RATE_LIMITED: 429,
     ErrorCode.INTERNAL_ERROR: 500,
 }
 
@@ -65,11 +67,14 @@ class AppError(Exception):
         code: ErrorCode,
         message: str,
         details: list[ErrorDetail] | None = None,
+        retry_after_seconds: int | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.details = details
+        # Yalnızca RATE_LIMITED için: istemci ne kadar beklemesi gerektiğini bilsin.
+        self.retry_after_seconds = retry_after_seconds
 
     @property
     def status_code(self) -> int:
@@ -81,9 +86,12 @@ def _respond(
     code: ErrorCode,
     message: str,
     details: list[ErrorDetail] | None = None,
+    retry_after_seconds: int | None = None,
 ) -> JSONResponse:
     body = fail(code.value, message, request_id_of(request), details)
     headers = {"WWW-Authenticate": "Bearer"} if code is ErrorCode.UNAUTHORIZED else None
+    if retry_after_seconds is not None:
+        headers = {**(headers or {}), "Retry-After": str(max(retry_after_seconds, 1))}
     return JSONResponse(
         status_code=HTTP_STATUS[code],
         content=body.model_dump(mode="json"),
@@ -92,7 +100,7 @@ def _respond(
 
 
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
-    return _respond(request, exc.code, exc.message, exc.details)
+    return _respond(request, exc.code, exc.message, exc.details, exc.retry_after_seconds)
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

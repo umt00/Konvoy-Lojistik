@@ -94,7 +94,7 @@ def test_successful_setup_tests_mail_then_writes_env(
     code = setup_mail.setup_gmail(
         None,
         env_path=env_file,
-        ask=scripted("ben@gmail.com"),
+        ask=scripted("ben@gmail.com", "Konvoy Bildirim"),
         ask_secret=lambda _p: "abcd efgh ijkl mnop",
         tester=lambda address, password: sent.append((address, password)),
     )
@@ -109,6 +109,7 @@ def test_successful_setup_tests_mail_then_writes_env(
         "SMTP_USERNAME=ben@gmail.com",
         f"SMTP_PASSWORD={APP_PASSWORD}",
         "MAIL_FROM=ben@gmail.com",
+        "MAIL_FROM_NAME=Konvoy Bildirim",
         "MFA_ENABLED=true",
     ):
         assert line in text.splitlines()
@@ -130,6 +131,7 @@ def test_failed_test_mail_leaves_env_untouched_and_explains(
         env_path=env_file,
         ask=scripted(),
         ask_secret=lambda _p: APP_PASSWORD,
+        from_name="Konvoy",
         tester=refuse,
     )
 

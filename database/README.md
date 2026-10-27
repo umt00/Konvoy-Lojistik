@@ -105,3 +105,4 @@ Migration dosyaları ortamdan bağımsızdır: içlerinde sunucu adı, veritaban
 | 009_account_tokens.sql | Davet ve parola sıfırlama bağlantıları (tek kullanımlık, yalnızca HMAC özeti saklanır, kullanıcı+amaç başına tek aktif kayıt) |
 | 010_audit_log.sql | Değişmez denetim izi (`audit_log`): kim/ne zaman/neyi/eski→yeni; UPDATE/DELETE trigger ile reddedilir, uygulama hesabına DENY |
 | 011_roles_dispatcher_viewer.sql | `users.role` CHECK genişler: `DISPATCHER` (irsaliye hazırlayıcı) ve `VIEWER` (izleyici) |
+| 012_login_throttle.sql | Parola deneme sayacı (`login_throttle`): HMAC anahtarlı, kayıtsız e-postalar da sayılır |

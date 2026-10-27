@@ -53,6 +53,7 @@ from app.services.audit_service import (
     created,
     diff,
 )
+from app.services.login_throttle_service import LoginThrottleService
 
 SECONDS_PER_HOUR = 3600
 EMAIL_UNAVAILABLE_MESSAGE = "Bu e-posta adresi kullanılamıyor."
@@ -104,6 +105,7 @@ class UserService:
         self._session = session
         self._settings = settings
         self._audit = AuditService(session)
+        self._throttle = LoginThrottleService(session, settings)
 
     @property
     def _secret(self) -> str:
@@ -349,6 +351,8 @@ class UserService:
                 entity_type="user",
                 entity_id=record.user.id,
             )
+            # Posta kutusunu kanıtladı: deneme sınırı kilidi (varsa) kalkar.
+            self._throttle.clear_email(record.user.email)
             # Eski parolayla başlamış bir girişin bekleyen kodu da geçersiz olsun.
             self._revoke_pending(row.tenant_id, record.user.id, now)
 

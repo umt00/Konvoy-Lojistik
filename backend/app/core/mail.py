@@ -23,7 +23,13 @@ import smtplib
 import ssl
 from dataclasses import dataclass, field
 from email.message import EmailMessage
-from typing import Literal, Protocol
+from email.utils import formataddr
+from typing import TYPE_CHECKING, Literal, Protocol
+
+from app.core.mail_templates import MailContent, render_html, render_text
+
+if TYPE_CHECKING:
+    from app.core.config import Settings
 
 logger = logging.getLogger("app.mail")
 
@@ -38,7 +44,8 @@ class OutgoingMail:
 
     to: str
     subject: str
-    body: str = field(repr=False)
+    body: str = field(repr=False)  # düz metin (her zaman var)
+    html: str | None = field(default=None, repr=False)  # varsa multipart/alternative gider
 
 
 class EmailSender(Protocol):
@@ -59,6 +66,8 @@ class SmtpEmailSender:
         username: str,
         password: str,
         mail_from: str,
+        from_name: str = "",
+        reply_to: str = "",
         timeout: float = SMTP_TIMEOUT_SECONDS,
     ) -> None:
         self._host = host
@@ -67,14 +76,26 @@ class SmtpEmailSender:
         self._username = username
         self._password = password
         self._mail_from = mail_from
+        self._from_name = from_name
+        self._reply_to = reply_to
         self._timeout = timeout
 
     def send(self, mail: OutgoingMail) -> None:
         message = EmailMessage()
-        message["From"] = self._mail_from
+        # Görünen ad: "Konvoy <hesap@gmail.com>". Ad boşsa yalnızca adres (eski davranış).
+        message["From"] = (
+            formataddr((self._from_name, self._mail_from)) if self._from_name else self._mail_from
+        )
         message["To"] = mail.to
         message["Subject"] = mail.subject
+        if self._reply_to:
+            message["Reply-To"] = self._reply_to
+        # Otomatik yanıtların (tatil mesajı vb.) bu sistem postalarına cevap vermesini engeller.
+        message["Auto-Submitted"] = "auto-generated"
+        message["X-Auto-Response-Suppress"] = "All"
         message.set_content(mail.body)
+        if mail.html is not None:
+            message.add_alternative(mail.html, subtype="html")
 
         # create_default_context: sunucu sertifikasını ve alan adını DOĞRULAR (varsayılan güvenli).
         context = ssl.create_default_context()
@@ -128,6 +149,8 @@ def build_email_sender(
     username: str,
     password: str,
     mail_from: str,
+    from_name: str = "",
+    reply_to: str = "",
 ) -> EmailSender:
     """Ayarlardan gönderici üretir; SMTP_HOST boşsa gönderilemeyen sahte gönderici döner."""
     if not host:
@@ -139,6 +162,22 @@ def build_email_sender(
         username=username,
         password=password,
         mail_from=mail_from,
+        from_name=from_name,
+        reply_to=reply_to,
+    )
+
+
+def sender_from_settings(settings: Settings) -> EmailSender:
+    """Uygulama ayarlarından göndericiyi kurar (API ve komut satırı araçları aynısını kullanır)."""
+    return build_email_sender(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        security=settings.smtp_security,
+        username=settings.smtp_username,
+        password=settings.smtp_password.get_secret_value(),
+        mail_from=settings.mail_from,
+        from_name=settings.mail_from_name,
+        reply_to=settings.mail_reply_to,
     )
 
 
@@ -154,47 +193,76 @@ def deliver(sender: EmailSender, mail: OutgoingMail) -> None:
         logger.error("doğrulama e-postası gönderilemedi: %s", type(exc).__name__)
 
 
-def build_login_code_mail(*, to: str, code: str, ttl_minutes: int) -> OutgoingMail:
-    """Giriş doğrulama kodu e-postasını (Türkçe, düz metin) hazırlar."""
-    body = (
-        "Merhaba,\n\n"
-        "Konvoy'a giriş için doğrulama kodunuz:\n\n"
-        f"    {code}\n\n"
-        f"Bu kod {ttl_minutes} dakika geçerlidir ve yalnızca bir kez kullanılabilir.\n\n"
-        "Bu girişi siz yapmadıysanız kodu kimseyle paylaşmayın ve parolanızı değiştirin.\n\n"
-        "Konvoy"
+def _mail(to: str, subject: str, content: MailContent) -> OutgoingMail:
+    return OutgoingMail(
+        to=to, subject=subject, body=render_text(content), html=render_html(content)
     )
-    return OutgoingMail(to=to, subject="Konvoy giriş doğrulama kodunuz", body=body)
+
+
+def build_login_code_mail(*, to: str, code: str, ttl_minutes: int) -> OutgoingMail:
+    """Giriş doğrulama kodu e-postası (Türkçe; düz metin + HTML)."""
+    return _mail(
+        to,
+        "Konvoy giriş doğrulama kodunuz",
+        MailContent(
+            preheader=f"Doğrulama kodunuz: {code}. {ttl_minutes} dakika geçerli.",
+            greeting="Merhaba,",
+            intro="Konvoy'a giriş için doğrulama kodunuz:",
+            code=code,
+            details=[f"Bu kod {ttl_minutes} dakika geçerlidir ve yalnızca bir kez kullanılabilir."],
+            notice=(
+                "Bu girişi siz yapmadıysanız kodu kimseyle paylaşmayın ve parolanızı değiştirin."
+            ),
+        ),
+    )
 
 
 def build_invite_mail(*, to: str, full_name: str, link: str, ttl_hours: int) -> OutgoingMail:
     """Davet e-postası: kişi bağlantıya tıklayıp KENDİ parolasını belirler."""
-    body = (
-        f"Merhaba {full_name},\n\n"
-        "Konvoy'a davet edildiniz. Hesabınızı etkinleştirmek ve kendi parolanızı belirlemek için "
-        "aşağıdaki bağlantıyı açın:\n\n"
-        f"    {link}\n\n"
-        f"Bağlantı {ttl_hours} saat geçerlidir ve yalnızca bir kez kullanılabilir. "
-        "Parolanızı belirledikten "
-        "sonra e-postanıza gelen kodla giriş yaparsınız.\n\n"
-        "Bu daveti beklemiyorsanız bu e-postayı yok sayabilirsiniz; "
-        "bağlantıyı kimseyle paylaşmayın.\n\n"
-        "Konvoy"
+    return _mail(
+        to,
+        "Konvoy hesabınız için davet",
+        MailContent(
+            preheader="Hesabınızı etkinleştirmek ve parolanızı belirlemek için tıklayın.",
+            greeting=f"Merhaba {full_name},",
+            intro=(
+                "Konvoy'a davet edildiniz. Hesabınızı etkinleştirmek ve kendi parolanızı "
+                "belirlemek için aşağıdaki bağlantıyı açın:"
+            ),
+            action_label="Parolamı belirle",
+            action_url=link,
+            details=[
+                f"Bağlantı {ttl_hours} saat geçerlidir ve yalnızca bir kez kullanılabilir. "
+                "Parolanızı belirledikten sonra e-postanıza gelen kodla giriş yaparsınız."
+            ],
+            notice=(
+                "Bu daveti beklemiyorsanız bu e-postayı yok sayabilirsiniz; "
+                "bağlantıyı kimseyle paylaşmayın."
+            ),
+        ),
     )
-    return OutgoingMail(to=to, subject="Konvoy hesabınız için davet", body=body)
 
 
 def build_reset_mail(*, to: str, link: str, ttl_minutes: int) -> OutgoingMail:
     """Parola sıfırlama e-postası."""
-    body = (
-        "Merhaba,\n\n"
-        "Konvoy hesabınız için parola sıfırlama isteği aldık. Yeni parolanızı belirlemek için "
-        "aşağıdaki bağlantıyı açın:\n\n"
-        f"    {link}\n\n"
-        f"Bağlantı {ttl_minutes} dakika geçerlidir ve yalnızca bir kez kullanılabilir.\n\n"
-        "Bu isteği siz yapmadıysanız bu e-postayı yok sayın; parolanız değişmez. "
-        "Bağlantıyı kimseyle "
-        "paylaşmayın.\n\n"
-        "Konvoy"
+    return _mail(
+        to,
+        "Konvoy parola sıfırlama",
+        MailContent(
+            preheader="Yeni parolanızı belirlemek için tıklayın.",
+            greeting="Merhaba,",
+            intro=(
+                "Konvoy hesabınız için parola sıfırlama isteği aldık. Yeni parolanızı "
+                "belirlemek için aşağıdaki bağlantıyı açın:"
+            ),
+            action_label="Yeni parola belirle",
+            action_url=link,
+            details=[
+                f"Bağlantı {ttl_minutes} dakika geçerlidir ve yalnızca bir kez kullanılabilir."
+            ],
+            notice=(
+                "Bu isteği siz yapmadıysanız bu e-postayı yok sayın; parolanız değişmez. "
+                "Bağlantıyı kimseyle paylaşmayın."
+            ),
+        ),
     )
-    return OutgoingMail(to=to, subject="Konvoy parola sıfırlama", body=body)

@@ -159,3 +159,13 @@ test("errorText: parola kuralı ihlalinde sunucu mesajını gösterir", () => {
   };
   assert.equal(errorText(error), "Parola çok yaygın.");
 });
+
+test("429: kilit mesajı sunucudan olduğu gibi gösterilir", async () => {
+  const { client } = recorder(() =>
+    failure("RATE_LIMITED", "Çok fazla hatalı giriş denemesi. 15 dakika sonra tekrar deneyin.", 429),
+  );
+  const result = await client.login("a@b.com", "x");
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 429);
+  assert.equal(errorText(result.error), "Çok fazla hatalı giriş denemesi. 15 dakika sonra tekrar deneyin.");
+});

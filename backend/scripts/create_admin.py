@@ -162,16 +162,9 @@ def create_admin(args: argparse.Namespace, email: str, password: str) -> str:
 
 def default_sender(settings: Settings) -> Callable[[OutgoingMail], None]:
     """.env'deki SMTP ayarıyla posta gönderen fonksiyon."""
-    from app.core.mail import build_email_sender
+    from app.core.mail import sender_from_settings
 
-    return build_email_sender(
-        host=settings.smtp_host,
-        port=settings.smtp_port,
-        security=settings.smtp_security,
-        username=settings.smtp_username,
-        password=settings.smtp_password.get_secret_value(),
-        mail_from=settings.mail_from,
-    ).send
+    return sender_from_settings(settings).send
 
 
 def create_invited_user(

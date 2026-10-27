@@ -94,9 +94,11 @@ def test_message_headers_and_body() -> None:
     assert message["From"] == "gonderen@gmail.com"
     assert message["To"] == "kisi@example.com"
     assert message["Subject"] == "Konvoy giriş doğrulama kodunuz"
-    text = message.get_content()
+    text = message.get_body(("plain",)).get_content()
     assert "042917" in text
     assert "10 dakika" in text
+    html = message.get_body(("html",)).get_content()
+    assert "042917" in html
 
 
 def test_ssl_mode_uses_ssl_connection_without_starttls() -> None:
@@ -175,3 +177,33 @@ def test_server_without_supported_login_method_is_refused(
     monkeypatch.setattr(FakeSmtp, "__init__", nothing)
     with pytest.raises(smtplib.SMTPNotSupportedError):
         sender().send(a_mail())
+
+
+def test_sender_name_is_shown_and_reply_to_is_set() -> None:
+    sender(from_name="Konvoy", reply_to="destek@konvoy.example").send(a_mail())
+    message = FakeSmtp.instances[0].sent[0]
+    assert message["From"] == "Konvoy <gonderen@gmail.com>"
+    assert message["Reply-To"] == "destek@konvoy.example"
+    assert message["Auto-Submitted"] == "auto-generated"
+
+
+def test_non_ascii_sender_name_is_encoded_safely() -> None:
+    sender(from_name="Konvoy Bildirim Şirketi").send(a_mail())
+    message = FakeSmtp.instances[0].sent[0]
+    assert message["From"].addresses[0].display_name == "Konvoy Bildirim Şirketi"
+    assert message["From"].addresses[0].addr_spec == "gonderen@gmail.com"
+
+
+def test_mail_is_multipart_with_plain_text_first() -> None:
+    sender().send(a_mail())
+    message = FakeSmtp.instances[0].sent[0]
+    assert message.get_content_type() == "multipart/alternative"
+    assert [part.get_content_type() for part in message.iter_parts()] == [
+        "text/plain",
+        "text/html",
+    ]
+
+
+def test_header_injection_through_the_sender_name_is_refused() -> None:
+    with pytest.raises(ValueError):
+        sender(from_name="Konvoy\r\nBcc: kurban@example.com").send(a_mail())

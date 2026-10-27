@@ -27,7 +27,7 @@
 <header>
   <div>
     <h1>ERD: FTL Platformu</h1>
-    <small>ftl veritabanı, 11 migration. Otomatik üretildi.</small>
+    <small>ftl veritabanı, 12 migration. Otomatik üretildi.</small>
   </div>
   <div class="tools">
     <button id="out" title="Uzaklaştır">−</button>
@@ -181,6 +181,13 @@ erDiagram
         int attempts
         datetime2 consumed_at "null"
         datetime2 created_at
+    }
+    login_throttle {
+        char_64 key_hash PK
+        int failures
+        datetime2 window_started_at
+        datetime2 locked_until "null"
+        datetime2 updated_at
     }
     note_series {
         bigint id PK

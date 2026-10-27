@@ -29,6 +29,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="SMTP ayarını bir test postasıyla dener.")
     parser.add_argument("--to", required=True, help="Test postasının gideceği adres.")
+    parser.add_argument(
+        "--sample",
+        action="store_true",
+        help="Düz test yerine gerçek giriş kodu e-postasının görünümünü (HTML) gönder.",
+    )
     return parser.parse_args(argv)
 
 
@@ -67,7 +72,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from pydantic import ValidationError
 
     from app.core.config import get_settings
-    from app.core.mail import OutgoingMail, build_email_sender
+    from app.core.mail import OutgoingMail, build_login_code_mail, sender_from_settings
 
     try:
         settings = get_settings()
@@ -78,19 +83,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("SMTP_HOST ve MAIL_FROM .env içinde tanımlı olmalı.", file=sys.stderr)
         return 1
 
-    sender = build_email_sender(
-        host=settings.smtp_host,
-        port=settings.smtp_port,
-        security=settings.smtp_security,
-        username=settings.smtp_username,
-        password=settings.smtp_password.get_secret_value(),
-        mail_from=settings.mail_from,
-    )
-    mail = OutgoingMail(
-        to=args.to,
-        subject="Konvoy SMTP testi",
-        body="Bu bir test postasıdır. Bunu aldıysanız e-posta ayarlarınız doğru çalışıyor.\n",
-    )
+    sender = sender_from_settings(settings)
+    if args.sample:
+        # Gerçek giriş kodu e-postasının görünümü (HTML dahil); kod yalnızca bir örnektir.
+        mail = build_login_code_mail(
+            to=args.to, code="482916", ttl_minutes=settings.mfa_code_ttl_minutes
+        )
+    else:
+        mail = OutgoingMail(
+            to=args.to,
+            subject="Konvoy SMTP testi",
+            body="Bu bir test postasıdır. Bunu aldıysanız e-posta ayarlarınız doğru çalışıyor.\n",
+        )
     print(f"Gönderiliyor: {settings.smtp_host}:{settings.smtp_port} ({settings.smtp_security}) ...")
     try:
         sender.send(mail)
