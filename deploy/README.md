@@ -20,6 +20,9 @@ açılır, `0.0.0.0` ile değil.
 
 ---
 
+> **Windows ev sahibi mi?** Hazır kurulum paketi: [windows/KURULUM.md](windows/KURULUM.md) (komutları çalıştırmak yeter, kod/ayar
+> düzenlemek gerekmez). Ekibin bağlanma rehberi: [windows/3-ekip-baglanti.md](windows/3-ekip-baglanti.md).
+
 ## 1. Ev sahibi bilgisayarı kurma (bir kez, ~10 dk)
 
 Gerekenler: **Docker Desktop** (açık ve oturum açılışında başlayacak şekilde), `git`, `python3`, `openssl`.

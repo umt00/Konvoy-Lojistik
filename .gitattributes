@@ -1,0 +1,20 @@
+# Satır sonları HER işletim sisteminde LF olsun.
+#  * .sh dosyaları CRLF olursa bash "bad interpreter: \r" hatası verir (Windows'ta klonlanınca).
+#  * .sql migration dosyaları CRLF olursa checksum değişir ve migrate.py durur.
+* text=auto eol=lf
+*.sh text eol=lf
+*.sql text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+# Windows'a özgü betikler Windows'ta CRLF ile kalabilir.
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+*.ico binary
+*.gif binary
+*.zip binary
