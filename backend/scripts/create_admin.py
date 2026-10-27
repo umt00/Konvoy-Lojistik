@@ -49,6 +49,7 @@ from app.core.context import Role
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
+    from app.core.config import Settings
     from app.core.mail import OutgoingMail
     from app.models import Tenant
 
@@ -131,22 +132,46 @@ def create_admin(args: argparse.Namespace, email: str, password: str) -> str:
     from app.core.db import get_engine
     from app.core.security import hash_password
     from app.models import User
+    from app.services.audit_service import AuditAction, AuditService, created, detail
 
     with Session(get_engine()) as session, session.begin():
         if session.scalar(select(User.id).where(User.email == email)) is not None:
             raise SystemExit("Bu e-posta zaten kayıtlı; hiçbir şey yazılmadı.")
         tenant, created_tenant = find_or_create_tenant(session, args)
-        session.add(
-            User(
-                tenant_id=tenant.id,
-                email=email,
-                password_hash=hash_password(password),
-                full_name=args.full_name,
-                role=args.role,
-            )
+        user = User(
+            tenant_id=tenant.id,
+            email=email,
+            password_hash=hash_password(password),
+            full_name=args.full_name,
+            role=args.role,
+        )
+        session.add(user)
+        session.flush()
+        AuditService(session).record(
+            tenant_id=tenant.id,
+            actor=None,  # komut satırı: sunucuda çalıştıran kişi, uygulama kullanıcısı değil
+            action=AuditAction.USER_CREATED,
+            entity_type="user",
+            entity_id=user.id,
+            changes=created({"email": email, "full_name": args.full_name, "role": args.role})
+            | detail(method="cli_password"),
         )
         tenant_note = "yeni şirket açıldı" if created_tenant else "mevcut şirkete eklendi"
         return f"{args.role} oluşturuldu: {email} (şirket {args.tenant_code}, {tenant_note})"
+
+
+def default_sender(settings: Settings) -> Callable[[OutgoingMail], None]:
+    """.env'deki SMTP ayarıyla posta gönderen fonksiyon."""
+    from app.core.mail import build_email_sender
+
+    return build_email_sender(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        security=settings.smtp_security,
+        username=settings.smtp_username,
+        password=settings.smtp_password.get_secret_value(),
+        mail_from=settings.mail_from,
+    ).send
 
 
 def create_invited_user(
@@ -165,7 +190,6 @@ def create_invited_user(
     from app.core.context import Role as RoleEnum
     from app.core.db import get_engine
     from app.core.errors import AppError
-    from app.core.mail import build_email_sender
     from app.services.user_service import UserService
 
     settings = get_settings()
@@ -187,14 +211,7 @@ def create_invited_user(
 
     tenant_note = "yeni şirket açıldı" if created_tenant else "mevcut şirkete eklendi"
     summary = f"{args.role} davet edildi: {email} (şirket {args.tenant_code}, {tenant_note})"
-    sender = send or build_email_sender(
-        host=settings.smtp_host,
-        port=settings.smtp_port,
-        security=settings.smtp_security,
-        username=settings.smtp_username,
-        password=settings.smtp_password.get_secret_value(),
-        mail_from=settings.mail_from,
-    ).send
+    sender = send or default_sender(settings)
     try:
         sender(mail)
     except Exception as exc:  # her tür bağlantı/kimlik hatasını açıklamak bu betiğin işi
@@ -216,6 +233,8 @@ ROLE_HELP = {
     Role.ADMIN.value: "ADMIN     her şey + kullanıcı ve koçan yönetimi",
     Role.OPERATOR.value: "OPERATOR  kartlar, sefer, irsaliye, baskı, gider",
     Role.FINANCE.value: "FINANCE   fatura, tahsilat, ekstre (sefer/irsaliye salt okunur)",
+    Role.DISPATCHER.value: "DISPATCHER  yalnızca sefer/irsaliye hazırlar ve yazdırır",
+    Role.VIEWER.value: "VIEWER   her şeyi görür, hiçbir şeyi değiştiremez",
 }
 
 
