@@ -38,7 +38,9 @@ def describe(column_type: TypeEngine[object]) -> dict[str, object]:
     if isinstance(column_type, CHAR):
         return {"DATA_TYPE": "char", "CHARACTER_MAXIMUM_LENGTH": column_type.length}
     if isinstance(column_type, Unicode):
-        return {"DATA_TYPE": "nvarchar", "CHARACTER_MAXIMUM_LENGTH": column_type.length}
+        # NVARCHAR(MAX): SQL Server uzunluğu -1 bildirir; ORM'de uzunluk verilmez.
+        length = -1 if column_type.length is None else column_type.length
+        return {"DATA_TYPE": "nvarchar", "CHARACTER_MAXIMUM_LENGTH": length}
     if isinstance(column_type, Numeric):
         return {
             "DATA_TYPE": "decimal",
