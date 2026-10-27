@@ -121,3 +121,15 @@ def test_smtp_password_is_hidden_and_not_echoed_in_errors() -> None:
 def test_mfa_numbers_must_be_positive(field: str) -> None:
     with pytest.raises(ValidationError):
         build(**{field: 0})
+
+
+def test_sender_name_defaults_to_konvoy_and_rejects_control_characters() -> None:
+    assert build().mail_from_name == "Konvoy"
+    with pytest.raises(ValidationError, match="MAIL_FROM_NAME"):
+        build(mail_from_name="Konvoy\nBcc: x@y.com")
+
+
+@pytest.mark.parametrize("bad", ["adres-degil", "a@x.com, b@x.com", "a@x.com\nBcc: c@x.com"])
+def test_reply_to_must_be_a_single_address(bad: str) -> None:
+    with pytest.raises(ValidationError, match="MAIL_REPLY_TO"):
+        build(mail_reply_to=bad)

@@ -38,6 +38,7 @@ from scripts.send_test_mail import explain
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 APP_PASSWORD_LENGTH = 16  # Google uygulama şifreleri 16 harftir
+DEFAULT_FROM_NAME = "Konvoy"
 
 GMAIL = {"SMTP_HOST": "smtp.gmail.com", "SMTP_PORT": "587", "SMTP_SECURITY": "starttls"}
 MAILPIT = {
@@ -48,6 +49,7 @@ MAILPIT = {
     "SMTP_USERNAME": "",
     "SMTP_PASSWORD": "",
     "MAIL_FROM": "noreply@konvoy.local",
+    "MAIL_FROM_NAME": "Konvoy",
 }
 
 
@@ -110,6 +112,7 @@ def send_test(email: str, password: str) -> None:
         username=email,
         password=password,
         mail_from=email,
+        from_name=DEFAULT_FROM_NAME,
     ).send(
         OutgoingMail(
             to=email,
@@ -126,6 +129,7 @@ def setup_gmail(
     ask: Callable[[str], str] = input,
     ask_secret: Callable[[str], str] = getpass.getpass,
     tester: Callable[[str, str], None] = send_test,
+    from_name: str | None = None,
 ) -> int:
     """Gmail kurulumunu yürütür. Girdi/gönderim fonksiyonları test için dışarıdan verilebilir."""
     address = (email or ask("Mail gönderecek Gmail adresiniz: ")).strip()
@@ -136,6 +140,13 @@ def setup_gmail(
     problem = check_app_password(password)
     if problem:
         print(problem, file=sys.stderr)
+        return 1
+
+    if from_name is None:
+        from_name = ask(f"Alıcının göreceği gönderen adı [{DEFAULT_FROM_NAME}]: ").strip()
+    from_name = from_name or DEFAULT_FROM_NAME
+    if any(ord(char) < 32 for char in from_name) or len(from_name) > 80:
+        print("Gönderen adı kontrol karakteri içeremez, en çok 80 karakter olur.", file=sys.stderr)
         return 1
 
     print(f"Test postası gönderiliyor: {address} ...")
@@ -154,6 +165,7 @@ def setup_gmail(
             "SMTP_USERNAME": address,
             "SMTP_PASSWORD": password,
             "MAIL_FROM": address,
+            "MAIL_FROM_NAME": from_name,
             "MFA_ENABLED": "true",
         },
     )
@@ -174,6 +186,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="E-posta (2FA kodları) ayarını kurar.")
     parser.add_argument("--preset", choices=["gmail", "mailpit"], default="gmail")
     parser.add_argument("--email", help="Gmail adresi (verilmezse sorulur).")
+    parser.add_argument("--name", help="Alıcının göreceği gönderen adı (varsayılan: Konvoy).")
     parser.add_argument(
         "--env-file",
         type=Path,
@@ -184,7 +197,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.preset == "mailpit":
         return setup_mailpit(args.env_file)
-    return setup_gmail(args.email, env_path=args.env_file)
+    return setup_gmail(args.email, env_path=args.env_file, from_name=args.name)
 
 
 if __name__ == "__main__":

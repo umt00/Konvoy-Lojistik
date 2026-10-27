@@ -158,6 +158,8 @@ POST /auth/mfa/resend  -> {challenge_token}                   -> {sent, retry_af
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` | Posta sunucusu; `SMTP_SECURITY`: `starttls` (587), `ssl` (465) ya da `none` | `""`, `587`, `starttls` |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | SMTP girişi (ikisi birlikte; şifre gizli) | boş |
 | `MAIL_FROM` | Gönderen adres (Gmail'de `SMTP_USERNAME` ile aynı) | boş |
+| `MAIL_FROM_NAME` | Gelen kutusunda görünen ad ("Konvoy <adres>") | `Konvoy` |
+| `MAIL_REPLY_TO` | İsteğe bağlı yanıt adresi | boş |
 | `MFA_CODE_TTL_MINUTES` | Kodun ve biletin ömrü | `10` |
 | `MFA_MAX_ATTEMPTS` | Bir koddaki yanlış deneme sınırı | `5` |
 | `MFA_RESEND_COOLDOWN_SECONDS` | İki kod arası bekleme | `60` |

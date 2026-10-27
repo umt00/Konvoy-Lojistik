@@ -22,7 +22,7 @@ from app.core.config import Settings, get_settings
 from app.core.context import RequestContext
 from app.core.db import get_session
 from app.core.errors import AppError, ErrorCode
-from app.core.mail import EmailSender, build_email_sender
+from app.core.mail import EmailSender, sender_from_settings
 from app.core.permissions import Permission, permissions_of
 from app.services.audit_query_service import AuditQueryService
 from app.services.auth_service import AuthService
@@ -46,14 +46,7 @@ def get_auth_service(session: SessionDep, settings: SettingsDep) -> AuthService:
 
 def get_email_sender(settings: SettingsDep) -> EmailSender:
     """Doğrulama kodlarını gönderecek e-posta göndericisi. Testlerde sahtesiyle değiştirilir."""
-    return build_email_sender(
-        host=settings.smtp_host,
-        port=settings.smtp_port,
-        security=settings.smtp_security,
-        username=settings.smtp_username,
-        password=settings.smtp_password.get_secret_value(),
-        mail_from=settings.mail_from,
-    )
+    return sender_from_settings(settings)
 
 
 EmailSenderDep = Annotated[EmailSender, Depends(get_email_sender)]

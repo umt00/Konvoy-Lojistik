@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     # Gönderen adresi. Gmail'de kullanıcı adıyla aynı olmalıdır.
     mail_from: str = ""
+    # Alıcının gördüğü gönderen adı: "Konvoy <hesap@gmail.com>". İsteğe bağlı yanıt adresi.
+    mail_from_name: str = "Konvoy"
+    mail_reply_to: str = ""
 
     @field_validator("jwt_secret")
     @classmethod
@@ -122,6 +125,23 @@ class Settings(BaseSettings):
         if value < 1:
             raise ValueError("Bu ayar en az 1 olmalı.")
         return value
+
+    @field_validator("mail_from_name")
+    @classmethod
+    def from_name_must_be_plain_text(cls, value: str) -> str:
+        """Başlığa yazılacağı için satır sonu/kontrol karakteri taşımamalı (başlık enjeksiyonu)."""
+        cleaned = value.strip()
+        if any(ord(char) < 32 or ord(char) == 127 for char in cleaned) or len(cleaned) > 80:
+            raise ValueError("MAIL_FROM_NAME kontrol karakteri içeremez, en çok 80 karakter olur.")
+        return cleaned
+
+    @field_validator("mail_reply_to")
+    @classmethod
+    def reply_to_must_be_an_address(cls, value: str) -> str:
+        cleaned = value.strip()
+        if cleaned and ("@" not in cleaned or any(c in cleaned for c in "\r\n<>,; ")):
+            raise ValueError("MAIL_REPLY_TO geçerli tek bir e-posta adresi olmalı.")
+        return cleaned
 
     @field_validator("app_public_url")
     @classmethod
