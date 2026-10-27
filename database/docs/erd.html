@@ -27,7 +27,7 @@
 <header>
   <div>
     <h1>ERD: FTL Platformu</h1>
-    <small>ftl veritabanı, 9 migration. Otomatik üretildi.</small>
+    <small>ftl veritabanı, 11 migration. Otomatik üretildi.</small>
   </div>
   <div class="tools">
     <button id="out" title="Uzaklaştır">−</button>
@@ -39,6 +39,7 @@
 <div id="stage"><pre class="mermaid">
 erDiagram
     users ||--o{ account_tokens : user_id
+    users |o--o{ audit_log : actor_user_id
     transport_jobs |o--o{ expenses : job_id
     vehicles ||--o{ expenses : vehicle_id
     invoices ||--o{ invoice_items : invoice_id
@@ -72,6 +73,20 @@ erDiagram
         datetime2 consumed_at "null"
         datetime2 created_at
         bigint created_by FK "null"
+    }
+    audit_log {
+        bigint id PK
+        bigint tenant_id FK
+        datetime2 occurred_at
+        bigint actor_user_id FK "null"
+        nvarchar_254 actor_email "null"
+        nvarchar_150 actor_name "null"
+        nvarchar_50 action
+        nvarchar_50 entity_type
+        bigint entity_id "null"
+        nvarchar_max changes "null"
+        nvarchar_64 request_id "null"
+        nvarchar_45 ip "null"
     }
     document_counters {
         bigint tenant_id PK,FK

@@ -1,0 +1,61 @@
+"""Her YAZAN uç nokta denetim kaydı üretmek zorundadır (ADR-14).
+
+Yeni bir POST/PUT/PATCH/DELETE uç noktası eklenince bu test KIRILIR; geliştirici ya uç noktayı
+`AUDITED_ROUTES` listesine ekler (ve audit çağrısını + davranış testini yazar) ya da
+`EXEMPT_ROUTES` listesine GEREKÇESİYLE koyar. Böylece denetimsiz uç nokta sessizce eklenemez.
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+
+os.environ.setdefault("JWT_SECRET", secrets.token_hex(32))
+
+from app.main import create_app
+
+WRITE_METHODS = {"post", "put", "patch", "delete"}
+
+# (yöntem, yol) -> yazdığı AuditAction(lar). Davranış testi: integration/test_audit_log.py
+AUDITED_ROUTES: dict[tuple[str, str], str] = {
+    ("post", "/api/v1/auth/login"): "LOGIN_SUCCEEDED / LOGIN_FAILED",
+    ("post", "/api/v1/auth/mfa/verify"): "LOGIN_SUCCEEDED / MFA_FAILED",
+    ("post", "/api/v1/auth/accept-invite"): "INVITE_ACCEPTED",
+    ("post", "/api/v1/auth/forgot-password"): "PASSWORD_RESET_REQUESTED",
+    ("post", "/api/v1/auth/reset-password"): "PASSWORD_RESET_COMPLETED",
+    ("post", "/api/v1/users"): "USER_INVITED",
+    ("post", "/api/v1/users/{user_id}/resend-invite"): "USER_INVITE_RESENT",
+    ("post", "/api/v1/users/{user_id}/deactivate"): "USER_DEACTIVATED",
+    ("post", "/api/v1/users/{user_id}/activate"): "USER_ACTIVATED",
+    ("patch", "/api/v1/users/{user_id}/role"): "USER_ROLE_CHANGED",
+}
+
+# Denetim kaydı gerektirmeyen yazan uç noktalar ve NEDENİ.
+EXEMPT_ROUTES: dict[tuple[str, str], str] = {
+    ("post", "/api/v1/auth/mfa/resend"): (
+        "Yalnızca bekleyen giriş kodunu yeniler; kalıcı iş verisi değişmez "
+        "(sayaçlar login_codes'ta)."
+    ),
+}
+
+
+def test_every_write_route_is_audited_or_explicitly_exempt() -> None:
+    paths = create_app().openapi()["paths"]
+    writes = {
+        (method, path)
+        for path, operations in paths.items()
+        for method in operations
+        if method in WRITE_METHODS
+    }
+    unknown = writes - AUDITED_ROUTES.keys() - EXEMPT_ROUTES.keys()
+    assert not unknown, (
+        f"Denetim kaydı kararı verilmemiş yazan uç nokta(lar): {sorted(unknown)}. "
+        "AUDITED_ROUTES'a ekleyin (audit çağrısı + test) ya da EXEMPT_ROUTES'a gerekçeyle koyun."
+    )
+
+
+def test_lists_have_no_stale_entries() -> None:
+    paths = create_app().openapi()["paths"]
+    existing = {(m, p) for p, ops in paths.items() for m in ops}
+    stale = (AUDITED_ROUTES.keys() | EXEMPT_ROUTES.keys()) - existing
+    assert not stale, f"Artık var olmayan uç noktalar listede duruyor: {sorted(stale)}"

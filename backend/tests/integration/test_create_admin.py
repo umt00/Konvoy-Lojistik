@@ -15,6 +15,7 @@ from sqlalchemy import Engine, text
 from app.core.security import verify_password
 from scripts import create_admin
 from tests.integration.conftest import MailBox
+from tests.integration.sql_helpers import purge_audit_log
 
 PASSWORD = "Test-Parola-123!"
 
@@ -27,6 +28,7 @@ def tenant_code(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterator[str
     with engine.begin() as connection:
         params = {"c": code}
         subquery = "SELECT id FROM tenants WHERE code = :c"
+        purge_audit_log(connection, f"tenant_id IN ({subquery})", **params)
         for table in ("account_tokens", "login_codes"):
             connection.execute(text(f"DELETE FROM {table} WHERE tenant_id IN ({subquery})"), params)
         connection.execute(text(f"DELETE FROM users WHERE tenant_id IN ({subquery})"), params)
@@ -52,6 +54,25 @@ def test_first_user_is_admin_and_password_is_hashed(engine: Engine, tenant_code:
     assert role == "ADMIN"
     assert PASSWORD not in password_hash
     assert verify_password(PASSWORD, password_hash)
+
+
+def test_new_roles_can_be_created_and_creation_is_audited(engine: Engine, tenant_code: str) -> None:
+    admin = f"ilk-{uuid.uuid4().hex[:8]}@konvoytest.com"
+    viewer = f"izleyici-{uuid.uuid4().hex[:8]}@konvoytest.com"
+    run(admin, tenant_code)
+    run(viewer, tenant_code, "--role", "VIEWER")
+
+    assert user_row(engine, viewer)[0] == "VIEWER"
+    with engine.connect() as connection:
+        entry = connection.execute(
+            text(
+                "SELECT action, actor_user_id, changes FROM audit_log WHERE entity_id = "
+                "(SELECT id FROM users WHERE email = :e)"
+            ),
+            {"e": viewer},
+        ).one()
+    assert entry.action == "USER_CREATED" and entry.actor_user_id is None  # komut satırı
+    assert "cli_password" in entry.changes and PASSWORD not in entry.changes
 
 
 def test_second_user_joins_existing_tenant_with_chosen_role(

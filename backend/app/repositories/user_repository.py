@@ -129,6 +129,10 @@ class UserRepository(TenantRepository[User]):
         user.password_hash = password_hash
         self._session.flush()
 
+    def set_role(self, user: User, role: str) -> None:
+        user.role = role
+        self._session.flush()
+
     def set_active(self, user: User, active: bool) -> None:
         user.is_active = active
         self._session.flush()

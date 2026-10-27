@@ -19,7 +19,8 @@ class User(TenantOwned, Base):
     # Argon2 özeti. Düz parola hiçbir yerde saklanmaz.
     password_hash: Mapped[str] = mapped_column(Unicode(255), nullable=False)
     full_name: Mapped[str] = mapped_column(Unicode(150), nullable=False)
-    # ADMIN | OPERATOR | FINANCE (veritabanında CHECK ile korunur; Role enum'u ile eşleşir).
+    # ADMIN | OPERATOR | FINANCE | DISPATCHER | VIEWER (veritabanında CHECK ile korunur;
+    # Role enum'u ile eşleşir).
     role: Mapped[str] = mapped_column(Unicode(20), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("1"))
     last_login_at: Mapped[datetime | None] = mapped_column(DATETIME2_0, nullable=True)

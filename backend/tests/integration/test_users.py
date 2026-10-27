@@ -82,7 +82,7 @@ def test_invited_person_cannot_log_in_before_setting_a_password(
     assert response.json()["error"]["message"] == "E-posta veya parola hatalı."
 
 
-@pytest.mark.parametrize("role", ["OPERATOR", "FINANCE"])
+@pytest.mark.parametrize("role", ["OPERATOR", "FINANCE", "DISPATCHER", "VIEWER"])
 def test_only_admins_can_manage_users(
     client: TestClient, create_account: AccountFactory, role: str
 ) -> None:
@@ -94,6 +94,8 @@ def test_only_admins_can_manage_users(
     assert client.post(f"{USERS}/1/resend-invite", headers=headers).status_code == 403
     assert client.post(f"{USERS}/1/deactivate", headers=headers).status_code == 403
     assert client.post(f"{USERS}/1/activate", headers=headers).status_code == 403
+    change = client.patch(f"{USERS}/1/role", headers=headers, json={"role": "VIEWER"})
+    assert change.status_code == 403
 
 
 def test_user_management_requires_authentication(client: TestClient) -> None:

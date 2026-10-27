@@ -44,14 +44,59 @@ sequenceDiagram
 
 | Uç nokta | Kim | Not |
 |---|---|---|
-| `POST /users`, `GET /users` | ADMIN | Kendi şirketi; aynı e-posta ikinci kez açılamaz (genel hata) |
-| `POST /users/{id}/resend-invite`, `/deactivate`, `/activate` | ADMIN | Kendini ya da son yöneticiyi pasifleştiremez |
+| `POST /users`, `GET /users` | `user:manage` | Kendi şirketi; aynı e-posta ikinci kez açılamaz (genel hata) |
+| `POST /users/{id}/resend-invite`, `/deactivate`, `/activate` | `user:manage` | Kendini ya da son yöneticiyi pasifleştiremez |
+| `PATCH /users/{id}/role` | `user:manage` | Kendi rolünü değiştiremez; kişinin açık oturumu kapanır |
+| `GET /audit-log` | `audit:read` | Kim, ne zaman, neyi değiştirdi (aşağıda) |
 | `POST /auth/accept-invite`, `/auth/reset-password` | herkese açık | Anahtar + yeni parola (≥10 karakter, yaygın/e-postaya benzer olamaz) |
 | `POST /auth/forgot-password` | herkese açık | Hesap olsun olmasın HER ZAMAN aynı yanıt |
 
 Anahtar 256 bit rastgeledir, veritabanında yalnızca HMAC özeti durur, bağlantıda URL parçasında (`#`) taşınır (sunucu
 günlüğüne düşmez). Davet 48 saat, sıfırlama 30 dakika geçerlidir; yeniden gönderimde 60 sn bekleme ve saatte 5 sınırı
 vardır. Bağlantının adresi `APP_PUBLIC_URL` ile kurulur: **ekibin ekranı açtığı adresle aynı olmalı**.
+
+### Roller ve izinler
+
+Uç noktalar rol değil **izin** ister; tek kaynak [app/core/permissions.py](app/core/permissions.py). Müşterinin ekip
+yapısına göre şablon rol **biz** atarız (müşteri rol editörü yok):
+
+| Rol | Yapabildiği |
+|---|---|
+| `ADMIN` | her şey: kullanıcı yönetimi, denetim kaydı, açılış bakiyesi |
+| `OPERATOR` | kartlar, sefer, irsaliye (yazdır/iptal), gider, AI |
+| `FINANCE` | fatura, tahsilat, ekstre, ileride hakediş; sefer/irsaliye yalnız okur |
+| `DISPATCHER` (irsaliye hazırlayıcı) | sefer/irsaliye girer ve yazdırır; kart açamaz, iptal edemez, para ve kullanıcı yok |
+| `VIEWER` (izleyici) | her şeyi görür, hiçbir şeyi değiştiremez |
+
+Yeni kombinasyon gerekirse: `core/context.py: Role` + `ROLE_PERMISSIONS` + `users.role` CHECK için yeni migration.
+Yeni bir iş uç noktasında `Depends(require_permission(Permission.X))` kullanın (`api/deps.py`).
+
+### Şirket ve ekip kurulumu (satış sonrası)
+
+Müşteri e-postalarını verince tek komut şirketi ve herkesin davetini kurar; parolayı kimse bilmez:
+
+```bash
+backend/scripts/provision_tenant.sh --code ACME --title "Acme Nakliyat A.Ş." \
+  --tax-office "Kadıköy VD" --tax-number 1234567890 --address "Örnek Mah. 1" \
+  --invite ayse@acme.com:DISPATCHER:"Ayşe Yılmaz" \
+  --invite bora@acme.com:ADMIN:"Bora Demir" \
+  --invite cem@acme.com:FINANCE:"Cem Kaya"
+```
+
+Önce her şey doğrulanır (tek hata varsa hiçbir şey yazılmaz); yeni şirkette en az bir ADMIN daveti şarttır.
+Docker ortamında: `deploy/dc.sh run --rm --no-deps api python scripts/provision_tenant.py ...`
+
+### Denetim izi (`audit_log`)
+
+Kim, ne zaman, neyi, eski → yeni değer; davet, rol/durum değişikliği, parola belirleme/sıfırlama, giriş başarılı ve
+başarısız (bilinen kullanıcı). Kayıt işle **aynı transaction'da** yazılır, satırlar değiştirilemez/silinemez (trigger +
+`DENY`), parola/token/kod hiç yazılmaz, ad ve e-posta **işlem anındaki** değeriyle durur.
+
+* Okuma: `GET /audit-log?actor_user_id=&entity_type=&entity_id=&action=&since=&until=&page=` (yalnız `audit:read`).
+* **Kural:** veri yazan her yeni uç nokta `AuditService.record(...)` çağırır ve `tests/unit/test_audit_coverage.py`
+  listesine eklenir; eklenmezse test kırılır (ADR-14).
+* Sınır: veritabanı sahibi (`sa`) trigger'ı kapatabilir; bu uygulama içi hesap verebilirliktir, hukuki delil değildir.
+  Bilinmeyen e-postayla başarısız giriş veritabanına yazılmaz (yalnız günlük).
 
 **İlk yönetici / terminalden hesap** (soruları soran komut; "parolayı kim belirlesin?" diye sorar):
 
@@ -235,6 +280,7 @@ her istek       ->  JWT'yi doğrula  ->  kullanıcıyı veritabanıyla TEKRAR do
 * **Parola deneme sınırı yok (OQ-21):** parola adımında brute-force koruması canlıya/ortak sunucuya çıkmadan önce eklenecek. (Kod adımının kendi sınırları vardır.)
 * Yenileme token'ı yok (ADR-09, MVP): token bitince yeniden giriş.
 * Parola sıfırlanınca ya da hesap pasifleştirilince **verilmiş erişim token'ları süresi dolana kadar geçerli kalır**; pasif kullanıcı her istekte yeniden denetlendiği için pasifleştirme anında etkilidir, parola değişimi etkili değildir (token iptali sonraya).
+* **E-posta değiştirme yok (OQ-25):** geçici yol eski hesabı pasifleştirip yeni adrese davet göndermektir (kişi yeni `id` alır; eski kayıtlar denetim kaydındaki ad/e-posta kopyasıyla okunur). Rol yönetimi şablon roller üzerindendir (OQ-26).
 * Davette "bu e-posta zaten kayıtlı" bilgisi sızmasın diye hata genel tutulur; yönetici gerçek nedeni görmez (bilinçli ödünleşim).
 * Authenticator uygulaması (TOTP) ve kurtarma kodları yok.
 * Uygulama veritabanına `sa` ile bağlanıyor; canlıdan önce kısıtlı hesap (rol `008`, hesap `scripts/create_db_user.py`; ortak ortam kitinde zaten kullanılır).

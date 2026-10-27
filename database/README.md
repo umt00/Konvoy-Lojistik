@@ -103,3 +103,5 @@ Migration dosyaları ortamdan bağımsızdır: içlerinde sunucu adı, veritaban
 | 007_login_codes.sql | 2 adımlı doğrulama kodları (HMAC özeti, ömür, deneme sayısı, tek aktif kod) |
 | 008_app_runtime_role.sql | Uygulamanın KISITLI rolü (`app_runtime`): okuma/ekleme/güncelleme/prosedür; silme, şema değiştirme, migration defterine yazma YOK |
 | 009_account_tokens.sql | Davet ve parola sıfırlama bağlantıları (tek kullanımlık, yalnızca HMAC özeti saklanır, kullanıcı+amaç başına tek aktif kayıt) |
+| 010_audit_log.sql | Değişmez denetim izi (`audit_log`): kim/ne zaman/neyi/eski→yeni; UPDATE/DELETE trigger ile reddedilir, uygulama hesabına DENY |
+| 011_roles_dispatcher_viewer.sql | `users.role` CHECK genişler: `DISPATCHER` (irsaliye hazırlayıcı) ve `VIEWER` (izleyici) |

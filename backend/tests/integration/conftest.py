@@ -28,6 +28,7 @@ from app.core.security import hash_password
 from app.main import create_app
 from app.models import Tenant, User
 from tests.db_guard import unsafe_test_database
+from tests.integration.sql_helpers import purge_audit_log
 
 TEST_PASSWORD = "Test-Parola-123!"
 CODE_PATTERN = re.compile(r"\b(\d{6})\b")
@@ -134,6 +135,7 @@ def create_account(engine: Engine) -> Iterator[Callable[..., Account]]:
         with engine.begin() as connection:
             for tid in tenant_ids:
                 # login_codes, users'a bağlıdır: önce o silinir.
+                purge_audit_log(connection, "tenant_id = :t", t=tid)
                 connection.execute(
                     text("DELETE FROM account_tokens WHERE tenant_id = :t"), {"t": tid}
                 )

@@ -61,6 +61,7 @@ from app.repositories.user_repository import (
     UserRepository,
 )
 from app.schemas.auth import UserOut
+from app.services.audit_service import AuditAction, AuditActor, AuditService, detail
 
 # Giriş başarısızlığında HER durum için aynı mesaj: "e-posta yok", "parola yanlış", "hesap
 # pasif" birbirinden ayırt edilemesin (hesap numaralandırma / user enumeration saldırısı).
@@ -166,6 +167,7 @@ class AuthService:
     def __init__(self, session: Session, settings: Settings) -> None:
         self._session = session
         self._settings = settings
+        self._audit = AuditService(session)
 
     @property
     def _secret(self) -> str:
@@ -179,6 +181,7 @@ class AuthService:
         normalized = email.strip().lower()
         now = _utc_now_naive()
         mail: OutgoingMail | None = None
+        failure_reason: str | None = None
 
         # Transaction'ı (ADR-07) service açar; hata fırlatılırsa otomatik geri alınır.
         with self._session.begin():
@@ -189,16 +192,38 @@ class AuthService:
                 verify_dummy_password(password)
                 raise _invalid_credentials()
             # Önce parolayı doğrula, SONRA pasiflik kontrolü: süre davranışı aynı kalır.
-            if not verify_password(password, record.user.password_hash):
-                raise _invalid_credentials()
-            if not self._is_usable(record):
-                raise _invalid_credentials()
-
-            user = self._to_authenticated(record)
-            if self._settings.mfa_enabled:
-                mail = self._issue_code(record.user, now).mail
+            password_ok = verify_password(password, record.user.password_hash)
+            usable = self._is_usable(record)
+            if not password_ok or not usable:
+                # Bilinen kullanıcının başarısız girişi denetim kaydına yazılır. Hata,
+                # transaction KAPANDIKTAN sonra fırlatılır; yoksa kayıt geri alınırdı.
+                failure_reason = "wrong_password" if not password_ok else "inactive"
+                self._audit.record(
+                    tenant_id=record.user.tenant_id,
+                    actor=AuditActor.of_user(record.user),
+                    action=AuditAction.LOGIN_FAILED,
+                    entity_type="session",
+                    entity_id=record.user.id,
+                    changes=detail(reason=failure_reason),
+                )
             else:
-                UserRepository(self._session, user.tenant_id).touch_last_login(user.user_id, now)
+                user = self._to_authenticated(record)
+                if self._settings.mfa_enabled:
+                    mail = self._issue_code(record.user, now).mail
+                else:
+                    UserRepository(self._session, user.tenant_id).touch_last_login(
+                        user.user_id, now
+                    )
+                    self._audit.record(
+                        tenant_id=user.tenant_id,
+                        actor=AuditActor.of_user(record.user),
+                        action=AuditAction.LOGIN_SUCCEEDED,
+                        entity_type="session",
+                        entity_id=user.user_id,
+                        changes=detail(mfa=False),
+                    )
+        if failure_reason is not None:
+            raise _invalid_credentials()
 
         if not self._settings.mfa_enabled:
             return self._complete_login(user, (AuthMethod.PASSWORD,))
@@ -251,6 +276,19 @@ class AuthService:
                         codes.register_failed_attempt(
                             active, self._settings.mfa_max_attempts, now
                         )
+            if record is not None and self._is_usable(record):
+                self._audit.record(
+                    tenant_id=claims.tenant_id,
+                    actor=AuditActor.of_user(record.user),
+                    action=(
+                        AuditAction.LOGIN_SUCCEEDED
+                        if authenticated is not None
+                        else AuditAction.MFA_FAILED
+                    ),
+                    entity_type="session",
+                    entity_id=claims.user_id,
+                    changes=detail(mfa=True) if authenticated is not None else None,
+                )
         # Transaction burada KAPANDI (commit): yanlış deneme sayacı kalıcı. Hata ancak şimdi.
         if authenticated is None:
             raise _invalid_code()
@@ -327,6 +365,8 @@ class AuthService:
                 user_id=record.user.id,
                 tenant_id=record.user.tenant_id,
                 role=Role(record.user.role),
+                email=record.user.email,
+                full_name=record.user.full_name,
             )
 
     def get_profile(self, ctx: RequestContext) -> UserOut:

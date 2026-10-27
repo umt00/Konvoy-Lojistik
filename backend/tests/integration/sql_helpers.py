@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 
 def run_sql(engine: Engine, sql: str, **params: object) -> None:
@@ -36,3 +36,16 @@ def expire_account_tokens(engine: Engine, user_id: int) -> None:
         "WHERE user_id = :u",
         u=user_id,
     )
+
+
+def purge_audit_log(connection: Connection, where: str, **params: object) -> None:
+    """Test verisinin denetim satırlarını siler (YALNIZCA test temizliği).
+
+    `audit_log` salt-eklemelidir: silmek için sahip hesabıyla trigger geçici kapatılır, aynı
+    transaction içinde silinir ve yeniden açılır. Uygulama hesabı bunu yapamaz (DENY).
+    """
+    connection.execute(text("DISABLE TRIGGER dbo.TR_audit_log_append_only ON dbo.audit_log"))
+    try:
+        connection.execute(text(f"DELETE FROM audit_log WHERE {where}"), params)
+    finally:
+        connection.execute(text("ENABLE TRIGGER dbo.TR_audit_log_append_only ON dbo.audit_log"))

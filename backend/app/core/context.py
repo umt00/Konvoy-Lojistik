@@ -12,11 +12,16 @@ from enum import StrEnum
 
 
 class Role(StrEnum):
-    """Kullanıcı rolleri (ADR-09). Değerler `users.role` kolonundaki CHECK listesiyle aynıdır."""
+    """Şablon roller (ADR-09). Değerler `users.role` kolonundaki CHECK listesiyle aynıdır.
+
+    Rolün ne yapabildiği `core/permissions.py` içinde yazılıdır.
+    """
 
     ADMIN = "ADMIN"  # her şey + kullanıcı ve koçan yönetimi
     OPERATOR = "OPERATOR"  # kartlar, sefer, irsaliye, baskı, gider
     FINANCE = "FINANCE"  # fatura, tahsilat, ekstre; sefer/irsaliye salt okunur
+    DISPATCHER = "DISPATCHER"  # yalnızca sefer/irsaliye hazırlar ve yazdırır
+    VIEWER = "VIEWER"  # her şeyi görür, hiçbir şeyi değiştiremez
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,3 +31,7 @@ class RequestContext:
     user_id: int
     tenant_id: int
     role: Role
+    # Denetim kaydı için işlem anındaki ad/e-posta (kişi ayrılsa ya da e-postası değişse de iz
+    # kalır). İzinler `core/permissions.py: permissions_of(role)` ile her istekte rolden türetilir.
+    email: str = ""
+    full_name: str = ""
