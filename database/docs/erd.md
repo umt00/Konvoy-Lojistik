@@ -1,6 +1,6 @@
 # ERD: FTL Platformu (otomatik üretildi)
 
-> Kaynak: `ftl` veritabanının katalog görünümleri, 9 migration uygulanmış.
+> Kaynak: `ftl` veritabanının katalog görünümleri, 11 migration uygulanmış.
 > Bu dosyayı elle düzenleme. Yeniden üret: `scripts/generate_erd.py`.
 > Tarayıcıda görmek için: `erd.html` dosyasını aç.
 
@@ -11,6 +11,7 @@ Okuma rehberi: `||--o{` = bir kayda (|) karşılık sıfır veya çok kayıt (o{
 ```mermaid
 erDiagram
     users ||--o{ account_tokens : user_id
+    users |o--o{ audit_log : actor_user_id
     transport_jobs |o--o{ expenses : job_id
     vehicles ||--o{ expenses : vehicle_id
     invoices ||--o{ invoice_items : invoice_id
@@ -44,6 +45,20 @@ erDiagram
         datetime2 consumed_at "null"
         datetime2 created_at
         bigint created_by FK "null"
+    }
+    audit_log {
+        bigint id PK
+        bigint tenant_id FK
+        datetime2 occurred_at
+        bigint actor_user_id FK "null"
+        nvarchar_254 actor_email "null"
+        nvarchar_150 actor_name "null"
+        nvarchar_50 action
+        nvarchar_50 entity_type
+        bigint entity_id "null"
+        nvarchar_max changes "null"
+        nvarchar_64 request_id "null"
+        nvarchar_45 ip "null"
     }
     document_counters {
         bigint tenant_id PK,FK
@@ -280,6 +295,8 @@ erDiagram
 | account_tokens | tenant_id, created_by | users | optional |
 | account_tokens | tenant_id | tenants | required |
 | account_tokens | tenant_id, user_id | users | required |
+| audit_log | tenant_id, actor_user_id | users | optional |
+| audit_log | tenant_id | tenants | required |
 | document_counters | tenant_id | tenants | required |
 | drivers | tenant_id, created_by | users | optional |
 | drivers | tenant_id | tenants | required |
