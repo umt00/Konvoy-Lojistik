@@ -21,7 +21,9 @@ class UserInviteRequest(BaseModel):
 
     email: EmailStr = Field(description="Davet edilecek kişinin e-postası (giriş adresi olacak).")
     full_name: FullName
-    role: Role = Field(description="ADMIN, OPERATOR ya da FINANCE.")
+    role: Role = Field(
+        description="ADMIN, OPERATOR, FINANCE, DISPATCHER (irsaliye hazırlayıcı) ya da VIEWER."
+    )
 
 
 class UserSummary(BaseModel):
@@ -65,3 +67,7 @@ class PasswordSetData(BaseModel):
 
 class MessageData(BaseModel):
     message: str
+
+
+class RoleChangeRequest(BaseModel):
+    role: Role = Field(description="Yeni rol: ADMIN, OPERATOR, FINANCE, DISPATCHER ya da VIEWER.")

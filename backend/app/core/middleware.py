@@ -17,6 +17,8 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.request_meta import reset_request_meta, set_request_meta
+
 HEADER_NAME = "X-Request-ID"
 # İstemci kendi kimliğini gönderebilir (örn. ön yüz ya da bir ağ geçidi). Log satırına
 # yazılacağı için yalnızca güvenli karakterlere ve makul uzunluğa izin verilir; böylece
@@ -44,7 +46,13 @@ class RequestIdMiddleware:
                 MutableHeaders(scope=message)[HEADER_NAME] = request_id
             await send(message)
 
-        await self.app(scope, receive, send_with_request_id)
+        # Denetim kaydı için izleme bilgisi (servisler Request görmez).
+        client = scope.get("client")
+        tokens = set_request_meta(request_id, client[0] if client else None)
+        try:
+            await self.app(scope, receive, send_with_request_id)
+        finally:
+            reset_request_meta(tokens)
 
 
 def request_id_of(request: Request) -> str | None:

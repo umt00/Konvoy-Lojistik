@@ -4,7 +4,7 @@ Kimlik doğrulama burada toplanır; uç noktalar yalnızca `CurrentContext` iste
 "kim?" sorusunun nasıl cevaplandığını bilmez.
 
 BR-SEC-01: giriş (login) ve /health dışındaki HER uç nokta `CurrentContext` (ya da
-`require_roles`) kullanmalıdır. Yeni bir router eklerken bunu router seviyesinde verin:
+`require_permission`) kullanmalıdır. Yeni bir router eklerken bunu router seviyesinde verin:
 
     router = APIRouter(dependencies=[Depends(get_current_context)])
 """
@@ -19,10 +19,12 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.context import RequestContext, Role
+from app.core.context import RequestContext
 from app.core.db import get_session
 from app.core.errors import AppError, ErrorCode
 from app.core.mail import EmailSender, build_email_sender
+from app.core.permissions import Permission, permissions_of
+from app.services.audit_query_service import AuditQueryService
 from app.services.auth_service import AuthService
 from app.services.user_service import UserService
 
@@ -67,6 +69,13 @@ def get_user_service(session: SessionDep, settings: SettingsDep) -> UserService:
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 
 
+def get_audit_query_service(session: SessionDep) -> AuditQueryService:
+    return AuditQueryService(session)
+
+
+AuditQueryServiceDep = Annotated[AuditQueryService, Depends(get_audit_query_service)]
+
+
 def get_current_context(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     service: AuthServiceDep,
@@ -80,14 +89,15 @@ def get_current_context(
 CurrentContext = Annotated[RequestContext, Depends(get_current_context)]
 
 
-def require_roles(*allowed: Role) -> Callable[[RequestContext], RequestContext]:
-    """Yalnızca verilen rollere izin veren bağımlılık üretir (BR-SEC-03).
+def require_permission(permission: Permission) -> Callable[[RequestContext], RequestContext]:
+    """Yalnızca verilen izne sahip rolleri geçiren bağımlılık üretir (BR-SEC-03).
 
-    Kullanım:  `ctx: Annotated[RequestContext, Depends(require_roles(Role.ADMIN))]`
+    Uç noktalar rol değil İZİN ister; hangi rolün hangi izne sahip olduğu core/permissions.py'dedir.
+    Kullanım:  `ctx: Annotated[RequestContext, Depends(require_permission(Permission.USER_MANAGE))]`
     """
 
     def checker(ctx: CurrentContext) -> RequestContext:
-        if ctx.role not in allowed:
+        if permission not in permissions_of(ctx.role):
             raise AppError(ErrorCode.FORBIDDEN, "Bu işlem için yetkiniz yok.")
         return ctx
 

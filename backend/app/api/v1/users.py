@@ -1,10 +1,9 @@
-"""`/api/v1/users`: şirket yöneticisinin çalışanları yönetmesi (davet, liste, pasifleştirme).
+"""`/api/v1/users`: şirket yöneticisinin çalışanları yönetmesi (davet, liste, pasifleştirme, rol).
 
-Yalnızca ADMIN rolü (BR-SEC-03). Yönetici YALNIZCA kendi şirketinin kullanıcılarını görür/yönetir;
-başka
-şirketin kullanıcı numarası verilirse 404 döner (varlığı sızdırılmaz). Davet e-postası, yanıt
-döndükten
-sonra arka planda gönderilir. İş kuralları UserService'tedir; burası ince tutulur (ADR-06).
+`user:manage` izni gerekir (varsayılan: ADMIN rolü; BR-SEC-03). Yönetici YALNIZCA kendi şirketinin
+kullanıcılarını görür/yönetir; başka şirketin kullanıcı numarası verilirse 404 döner (varlığı
+sızdırılmaz). Davet e-postası, yanıt döndükten sonra arka planda gönderilir. İş kuralları
+UserService'tedir; burası ince tutulur (ADR-06).
 """
 
 from __future__ import annotations
@@ -13,21 +12,22 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 
-from app.api.deps import EmailSenderDep, UserServiceDep, require_roles
-from app.core.context import RequestContext, Role
+from app.api.deps import EmailSenderDep, UserServiceDep, require_permission
+from app.core.context import RequestContext
 from app.core.envelope import Envelope, ok
 from app.core.mail import deliver
 from app.core.middleware import request_id_of
-from app.schemas.users import InviteResultData, UserInviteRequest, UserSummary
+from app.core.permissions import Permission
+from app.schemas.users import InviteResultData, RoleChangeRequest, UserInviteRequest, UserSummary
 from app.services.user_service import InviteOutcome
 
 router = APIRouter(prefix="/users", tags=["Kullanıcılar (yönetici)"])
 
-AdminContext = Annotated[RequestContext, Depends(require_roles(Role.ADMIN))]
+AdminContext = Annotated[RequestContext, Depends(require_permission(Permission.USER_MANAGE))]
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
     401: {"model": Envelope[None], "description": "Giriş gerekli."},
-    403: {"model": Envelope[None], "description": "Yalnızca yönetici (ADMIN)."},
+    403: {"model": Envelope[None], "description": "Kullanıcı yönetme izni (user:manage) yok."},
     404: {"model": Envelope[None], "description": "Kullanıcı yok (ya da başka şirkete ait)."},
     409: {"model": Envelope[None], "description": "Bu durumda yapılamaz."},
     422: {"model": Envelope[None], "description": "İstek geçersiz."},
@@ -138,3 +138,25 @@ def activate_user(
 ) -> Envelope[UserSummary]:
     """Pasifleştirilmiş kullanıcının girişini açar. Davet bekleyen kullanıcı etkinleştirilemez."""
     return ok(service.set_user_active(ctx, user_id, True), request_id_of(request))
+
+
+@router.patch(
+    "/{user_id}/role",
+    response_model=Envelope[UserSummary],
+    summary="Kullanıcının rolünü değiştir",
+    responses=_ERRORS,
+)
+def change_role(
+    user_id: int,
+    body: RoleChangeRequest,
+    request: Request,
+    ctx: AdminContext,
+    service: UserServiceDep,
+) -> Envelope[UserSummary]:
+    """Rolü değiştirir. Kişinin açık oturumları kapanır (yeniden giriş gerekir).
+
+    Kendi rolünüzü ve şirketin son yöneticisinin rolünü değiştiremezsiniz. Değişiklik denetim
+    kaydına yazılır.
+    """
+    return ok(service.change_user_role(ctx, user_id, body.role), request_id_of(request))
+
