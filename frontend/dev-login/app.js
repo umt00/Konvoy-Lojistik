@@ -23,7 +23,13 @@ import {
 const MAX_CODE_ATTEMPTS = 5;
 // Sunucudaki MFA_RESEND_COOLDOWN_SECONDS (60) ile aynı; ilk bekleme için tahmin, sonrası sunucudan gelir.
 const RESEND_WAIT_SECONDS = 60;
-const ROLE_LABELS = { ADMIN: "Yönetici", OPERATOR: "Operatör", FINANCE: "Finans" };
+const ROLE_LABELS = {
+  ADMIN: "Yönetici",
+  OPERATOR: "Operatör",
+  FINANCE: "Finans",
+  DISPATCHER: "İrsaliye hazırlayıcı",
+  VIEWER: "İzleyici",
+};
 
 const $ = (id) => document.getElementById(id);
 
