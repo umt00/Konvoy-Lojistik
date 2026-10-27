@@ -40,6 +40,7 @@ from app.core.config import Settings
 from app.core.context import RequestContext, Role
 from app.core.errors import AppError, ErrorCode
 from app.core.mail import OutgoingMail, build_login_code_mail
+from app.core.request_meta import current_client_ip
 from app.core.security import (
     MfaChallengeClaims,
     TokenError,
@@ -62,6 +63,7 @@ from app.repositories.user_repository import (
 )
 from app.schemas.auth import UserOut
 from app.services.audit_service import AuditAction, AuditActor, AuditService, detail
+from app.services.login_throttle_service import LoginThrottleService
 
 # Giriş başarısızlığında HER durum için aynı mesaj: "e-posta yok", "parola yanlış", "hesap
 # pasif" birbirinden ayırt edilemesin (hesap numaralandırma / user enumeration saldırısı).
@@ -149,6 +151,16 @@ def _invalid_credentials() -> AppError:
     return AppError(ErrorCode.UNAUTHORIZED, INVALID_CREDENTIALS_MESSAGE)
 
 
+def _rate_limited(retry_after_seconds: int) -> AppError:
+    # En yakın dakika: saniye yuvarlaması ("15" ile "16" arasında oynamasın).
+    minutes = max(1, (retry_after_seconds + 30) // 60)
+    return AppError(
+        ErrorCode.RATE_LIMITED,
+        f"Çok fazla hatalı giriş denemesi. {minutes} dakika sonra tekrar deneyin.",
+        retry_after_seconds=retry_after_seconds,
+    )
+
+
 def _invalid_session() -> AppError:
     return AppError(ErrorCode.UNAUTHORIZED, INVALID_SESSION_MESSAGE)
 
@@ -168,6 +180,7 @@ class AuthService:
         self._session = session
         self._settings = settings
         self._audit = AuditService(session)
+        self._throttle = LoginThrottleService(session, settings)
 
     @property
     def _secret(self) -> str:
@@ -182,46 +195,70 @@ class AuthService:
         now = _utc_now_naive()
         mail: OutgoingMail | None = None
         failure_reason: str | None = None
+        retry_after = 0
 
-        # Transaction'ı (ADR-07) service açar; hata fırlatılırsa otomatik geri alınır.
+        # Transaction'ı (ADR-07) service açar; hata fırlatılırsa otomatik geri alınır. Bu yüzden
+        # başarısız denemenin sayacı ve denetim kaydı, hata transaction KAPANDIKTAN sonra
+        # fırlatılarak korunur (yoksa geri alınırlardı).
         with self._session.begin():
-            record = LoginLookupRepository(self._session).get_by_email(normalized)
-            if record is None:
-                # Kullanıcı yoksa da Argon2 çalıştır: yanıt süresi "var ama parola yanlış"
-                # durumuyla aynı olsun, süre farkından e-posta kayıtlı mı anlaşılmasın.
-                verify_dummy_password(password)
-                raise _invalid_credentials()
-            # Önce parolayı doğrula, SONRA pasiflik kontrolü: süre davranışı aynı kalır.
-            password_ok = verify_password(password, record.user.password_hash)
-            usable = self._is_usable(record)
-            if not password_ok or not usable:
-                # Bilinen kullanıcının başarısız girişi denetim kaydına yazılır. Hata,
-                # transaction KAPANDIKTAN sonra fırlatılır; yoksa kayıt geri alınırdı.
-                failure_reason = "wrong_password" if not password_ok else "inactive"
-                self._audit.record(
-                    tenant_id=record.user.tenant_id,
-                    actor=AuditActor.of_user(record.user),
-                    action=AuditAction.LOGIN_FAILED,
-                    entity_type="session",
-                    entity_id=record.user.id,
-                    changes=detail(reason=failure_reason),
-                )
+            keys = self._throttle.keys(normalized, current_client_ip())
+            # Kilit kontrolü Argon2'den ÖNCE (ucuz; CPU'yu sömürmeyi de engeller) ve kayıtlı
+            # olsun olmasın aynıdır: kilit davranışı hesabın varlığını sızdırmaz.
+            retry_after = self._throttle.retry_after_seconds(keys, now)
+            if retry_after:
+                failure_reason = "locked"
             else:
-                user = self._to_authenticated(record)
-                if self._settings.mfa_enabled:
-                    mail = self._issue_code(record.user, now).mail
+                record = LoginLookupRepository(self._session).get_by_email(normalized)
+                if record is None:
+                    # Kullanıcı yoksa da Argon2 çalıştır: yanıt süresi "var ama parola yanlış"
+                    # durumuyla aynı olsun, süre farkından e-posta kayıtlı mı anlaşılmasın.
+                    verify_dummy_password(password)
+                    self._throttle.record_failure(keys, now)
+                    failure_reason = "unknown"
                 else:
-                    UserRepository(self._session, user.tenant_id).touch_last_login(
-                        user.user_id, now
-                    )
-                    self._audit.record(
-                        tenant_id=user.tenant_id,
-                        actor=AuditActor.of_user(record.user),
-                        action=AuditAction.LOGIN_SUCCEEDED,
-                        entity_type="session",
-                        entity_id=user.user_id,
-                        changes=detail(mfa=False),
-                    )
+                    # Önce parolayı doğrula, SONRA pasiflik kontrolü: süre davranışı aynı kalır.
+                    password_ok = verify_password(password, record.user.password_hash)
+                    usable = self._is_usable(record)
+                    if not password_ok or not usable:
+                        failure_reason = "wrong_password" if not password_ok else "inactive"
+                        locked_now = self._throttle.record_failure(keys, now)
+                        actor = AuditActor.of_user(record.user)
+                        self._audit.record(
+                            tenant_id=record.user.tenant_id,
+                            actor=actor,
+                            action=AuditAction.LOGIN_FAILED,
+                            entity_type="session",
+                            entity_id=record.user.id,
+                            changes=detail(reason=failure_reason),
+                        )
+                        if locked_now:
+                            self._audit.record(
+                                tenant_id=record.user.tenant_id,
+                                actor=actor,
+                                action=AuditAction.LOGIN_LOCKED,
+                                entity_type="session",
+                                entity_id=record.user.id,
+                                changes=detail(minutes=self._settings.login_lock_minutes),
+                            )
+                    else:
+                        self._throttle.record_success(keys)
+                        user = self._to_authenticated(record)
+                        if self._settings.mfa_enabled:
+                            mail = self._issue_code(record.user, now).mail
+                        else:
+                            UserRepository(self._session, user.tenant_id).touch_last_login(
+                                user.user_id, now
+                            )
+                            self._audit.record(
+                                tenant_id=user.tenant_id,
+                                actor=AuditActor.of_user(record.user),
+                                action=AuditAction.LOGIN_SUCCEEDED,
+                                entity_type="session",
+                                entity_id=user.user_id,
+                                changes=detail(mfa=False),
+                            )
+        if failure_reason == "locked":
+            raise _rate_limited(retry_after)
         if failure_reason is not None:
             raise _invalid_credentials()
 

@@ -68,6 +68,16 @@ def engine(settings: Settings) -> Engine:
     return eng
 
 
+@pytest.fixture(autouse=True)
+def clean_login_throttle(engine: Engine) -> Iterator[None]:
+    """Deneme sayaçları testler arasında sızmasın (IP anahtarı tüm testlerde aynıdır)."""
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM login_throttle"))
+    yield
+    with engine.begin() as connection:
+        connection.execute(text("DELETE FROM login_throttle"))
+
+
 @pytest.fixture
 def client(settings: Settings, engine: Engine) -> Iterator[TestClient]:
     del engine

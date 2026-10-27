@@ -58,6 +58,7 @@ class AuditAction(StrEnum):
     PASSWORD_RESET_COMPLETED = "PASSWORD_RESET_COMPLETED"
     LOGIN_SUCCEEDED = "LOGIN_SUCCEEDED"
     LOGIN_FAILED = "LOGIN_FAILED"
+    LOGIN_LOCKED = "LOGIN_LOCKED"  # deneme sınırı aşıldı, giriş geçici kilitlendi
     MFA_FAILED = "MFA_FAILED"
 
 

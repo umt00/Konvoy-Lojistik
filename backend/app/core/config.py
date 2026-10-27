@@ -78,6 +78,12 @@ class Settings(BaseSettings):
     account_token_cooldown_seconds: int = 60
     account_token_max_per_hour: int = 5
 
+    # --- Parola deneme sınırı (OQ-21). E-posta başına ve IP başına, pencere içinde ---
+    login_max_failures: int = 5
+    login_ip_max_failures: int = 30
+    login_window_minutes: int = 15
+    login_lock_minutes: int = 15
+
     # --- E-posta (SMTP). Gmail: smtp.gmail.com, 587, starttls, uygulama şifresi ---
     smtp_host: str = ""
     smtp_port: int = 587
@@ -118,6 +124,10 @@ class Settings(BaseSettings):
         "reset_ttl_minutes",
         "account_token_cooldown_seconds",
         "account_token_max_per_hour",
+        "login_max_failures",
+        "login_ip_max_failures",
+        "login_window_minutes",
+        "login_lock_minutes",
         "smtp_port",
     )
     @classmethod

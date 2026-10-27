@@ -100,3 +100,15 @@ def test_prod_requires_https_links() -> None:
 def test_link_numbers_must_be_positive(field: str) -> None:
     with pytest.raises(ValidationError):
         build(**{field: 0})
+
+
+def test_throttle_keys_are_hmac_digests_separated_from_other_purposes() -> None:
+    from app.core.security import hash_throttle_key
+
+    secret = "s" * 40
+    digest = hash_throttle_key("email:a@x.com", secret=secret)
+
+    assert len(digest) == 64 and "@" not in digest
+    assert digest == hash_throttle_key("email:a@x.com", secret=secret)
+    assert digest != hash_throttle_key("email:a@x.com", secret="t" * 40)
+    assert digest != hash_account_token("email:a@x.com", secret=secret)  # amaçlar ayrı

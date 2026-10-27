@@ -86,6 +86,10 @@ services:
       SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      # Parola deneme sınırı IP'ye de bakar. Ters vekilin (Caddy) arkasında gerçek istemci adresi
+      # X-Forwarded-For ile gelir; yalnızca BURADA yazılan adreslerden gelen başlığa güvenilir.
+      # Vekilsiz: 127.0.0.1 (varsayılan). Sunucuda (Caddy ile) "*": API portu dışarı kapalıdır.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Konvoy}
       MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}

@@ -158,6 +158,8 @@ POST /auth/mfa/resend  -> {challenge_token}                   -> {sent, retry_af
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` | Posta sunucusu; `SMTP_SECURITY`: `starttls` (587), `ssl` (465) ya da `none` | `""`, `587`, `starttls` |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | SMTP girişi (ikisi birlikte; şifre gizli) | boş |
 | `MAIL_FROM` | Gönderen adres (Gmail'de `SMTP_USERNAME` ile aynı) | boş |
+| `LOGIN_MAX_FAILURES` / `LOGIN_IP_MAX_FAILURES` | Parola deneme sınırı: e-posta / IP başına hata sayısı | `5` / `30` |
+| `LOGIN_WINDOW_MINUTES` / `LOGIN_LOCK_MINUTES` | Sayma penceresi / kilit süresi (dk) | `15` / `15` |
 | `MAIL_FROM_NAME` | Gelen kutusunda görünen ad ("Konvoy <adres>") | `Konvoy` |
 | `MAIL_REPLY_TO` | İsteğe bağlı yanıt adresi | boş |
 | `MFA_CODE_TTL_MINUTES` | Kodun ve biletin ömrü | `10` |
@@ -279,7 +281,7 @@ her istek       ->  JWT'yi doğrula  ->  kullanıcıyı veritabanıyla TEKRAR do
 
 ## Bilinen eksikler (unutulmasın)
 
-* **Parola deneme sınırı yok (OQ-21):** parola adımında brute-force koruması canlıya/ortak sunucuya çıkmadan önce eklenecek. (Kod adımının kendi sınırları vardır.)
+* Kilitleme saldırısı: biri başkasının e-postasını sürekli yanlış deneyerek 15 dk kilitleyebilir. Kısa kilit, IP sınırı ve "parolamı unuttum" ile açılma bunu hafifletir; kabul edilen ödünleşim.
 * Yenileme token'ı yok (ADR-09, MVP): token bitince yeniden giriş.
 * Parola sıfırlanınca ya da hesap pasifleştirilince **verilmiş erişim token'ları süresi dolana kadar geçerli kalır**; pasif kullanıcı her istekte yeniden denetlendiği için pasifleştirme anında etkilidir, parola değişimi etkili değildir (token iptali sonraya).
 * **E-posta değiştirme yok (OQ-25):** geçici yol eski hesabı pasifleştirip yeni adrese davet göndermektir (kişi yeni `id` alır; eski kayıtlar denetim kaydındaki ad/e-posta kopyasıyla okunur). Rol yönetimi şablon roller üzerindendir (OQ-26).

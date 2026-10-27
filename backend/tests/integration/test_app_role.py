@@ -168,6 +168,29 @@ def test_account_cannot_destroy_or_change_the_schema(app_login: AppLogin, statem
         denied(connection, statement)
 
 
+def test_account_can_run_the_login_throttle_queries(app_login: AppLogin) -> None:
+    """Parola deneme sayacı: uygulama kilidi, ekleme, güncelleme ve temizlik (DELETE) çalışmalı."""
+    key = "ab" * 32
+    with app_login.connect() as connection:
+        cursor = connection.cursor()
+        cursor.execute(
+            "SET NOCOUNT ON; BEGIN TRAN; DECLARE @r INT; "
+            "EXEC @r = sp_getapplock @Resource = N'throttle-test', @LockMode = 'Exclusive', "
+            "@LockOwner = 'Transaction', @LockTimeout = 1000; SELECT @r;"
+        )
+        assert cursor.fetchone()[0] >= 0
+        cursor.execute(
+            "INSERT INTO dbo.login_throttle (key_hash, failures, window_started_at, updated_at) "
+            "VALUES (?, 1, SYSUTCDATETIME(), SYSUTCDATETIME())",
+            key,
+        )
+        cursor.execute("UPDATE dbo.login_throttle SET failures = 2 WHERE key_hash = ?", key)
+        cursor.execute(
+            "DELETE TOP (50) FROM dbo.login_throttle WITH (READPAST) WHERE key_hash = ?", key
+        )
+        cursor.execute("ROLLBACK")
+
+
 def test_account_can_clean_up_login_codes_only(app_login: AppLogin) -> None:
     with app_login.connect() as connection:
         # İzin var: geçmiş kodların temizliği (0 satır etkilenir, hata vermez).

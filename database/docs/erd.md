@@ -1,6 +1,6 @@
 # ERD: FTL Platformu (otomatik üretildi)
 
-> Kaynak: `ftl` veritabanının katalog görünümleri, 11 migration uygulanmış.
+> Kaynak: `ftl` veritabanının katalog görünümleri, 12 migration uygulanmış.
 > Bu dosyayı elle düzenleme. Yeniden üret: `scripts/generate_erd.py`.
 > Tarayıcıda görmek için: `erd.html` dosyasını aç.
 
@@ -153,6 +153,13 @@ erDiagram
         int attempts
         datetime2 consumed_at "null"
         datetime2 created_at
+    }
+    login_throttle {
+        char_64 key_hash PK
+        int failures
+        datetime2 window_started_at
+        datetime2 locked_until "null"
+        datetime2 updated_at
     }
     note_series {
         bigint id PK

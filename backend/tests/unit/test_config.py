@@ -133,3 +133,11 @@ def test_sender_name_defaults_to_konvoy_and_rejects_control_characters() -> None
 def test_reply_to_must_be_a_single_address(bad: str) -> None:
     with pytest.raises(ValidationError, match="MAIL_REPLY_TO"):
         build(mail_reply_to=bad)
+
+
+def test_login_throttle_defaults_and_validation() -> None:
+    settings = build()
+    assert (settings.login_max_failures, settings.login_ip_max_failures) == (5, 30)
+    assert (settings.login_window_minutes, settings.login_lock_minutes) == (15, 15)
+    with pytest.raises(ValidationError):
+        build(login_max_failures=0)

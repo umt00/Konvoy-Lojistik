@@ -287,6 +287,12 @@ def generate_account_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+def hash_throttle_key(value: str, *, secret: str) -> str:
+    """Deneme sayacı anahtarının HMAC özeti ("email:..." / "ip:..."). Ham değer saklanmaz."""
+    key = signing_key(secret, "throttle")
+    return hmac.new(key, value.encode(), hashlib.sha256).hexdigest()
+
+
 def hash_account_token(token: str, *, secret: str) -> str:
     """Bağlantı anahtarının HMAC-SHA256 özeti (64 karakter onaltılık).
 
