@@ -28,6 +28,14 @@ AUDITED_ROUTES: dict[tuple[str, str], str] = {
     ("post", "/api/v1/users/{user_id}/deactivate"): "USER_DEACTIVATED",
     ("post", "/api/v1/users/{user_id}/activate"): "USER_ACTIVATED",
     ("patch", "/api/v1/users/{user_id}/role"): "USER_ROLE_CHANGED",
+    ("post", "/api/v1/parties"): "PARTY_CREATED",
+    ("patch", "/api/v1/parties/{party_id}"): "PARTY_UPDATED",
+    ("post", "/api/v1/vehicles"): "VEHICLE_CREATED",
+    ("patch", "/api/v1/vehicles/{vehicle_id}"): "VEHICLE_UPDATED",
+    ("post", "/api/v1/drivers"): "DRIVER_CREATED",
+    ("patch", "/api/v1/drivers/{driver_id}"): "DRIVER_UPDATED",
+    ("post", "/api/v1/note-series"): "SERIES_CREATED (+ SERIES_DEACTIVATED: tükenmiş eski aralık)",
+    ("post", "/api/v1/note-series/{series_id}/deactivate"): "SERIES_DEACTIVATED",
 }
 
 # Denetim kaydı gerektirmeyen yazan uç noktalar ve NEDENİ.
