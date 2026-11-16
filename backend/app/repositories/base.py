@@ -48,6 +48,26 @@ class TenantRepository[M: TenantOwned]:
         """Tenant filtresi ZATEN eklenmiş bir SELECT başlangıcı. Tüm sorgular bundan türer."""
         return select(self.model).where(self.model.tenant_id == self._tenant_id)
 
+    def _paginate_rows(
+        self,
+        base: Select[Any],
+        *order_by: ColumnElement[Any] | InstrumentedAttribute[Any],
+        page: int,
+        page_size: int,
+    ) -> tuple[list[Any], int]:
+        """`_paginate` ile aynı, ama birden çok kolon/varlık döndüren (JOIN'li) sorgular için."""
+        if not order_by:
+            raise ValueError("_paginate_rows: en az bir ORDER BY ifadesi gerekli")
+        if page < 1 or page_size < 1:
+            raise ValueError("_paginate_rows: page ve page_size 1 veya daha büyük olmalı")
+        total = self._session.execute(
+            select(func.count()).select_from(base.order_by(None).subquery())
+        ).scalar_one()
+        rows = self._session.execute(
+            base.order_by(*order_by).limit(page_size).offset((page - 1) * page_size)
+        ).all()
+        return list(rows), total
+
     def _paginate(
         self,
         base: Select[tuple[M]],

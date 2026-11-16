@@ -30,6 +30,7 @@ Opt50 = Annotated[Annotated[str, _strip(50)] | None, BeforeValidator(_blank_to_n
 Opt100 = Annotated[Annotated[str, _strip(100)] | None, BeforeValidator(_blank_to_none)]
 Opt200 = Annotated[Annotated[str, _strip(200)] | None, BeforeValidator(_blank_to_none)]
 Opt500 = Annotated[Annotated[str, _strip(500)] | None, BeforeValidator(_blank_to_none)]
+Opt1000 = Annotated[Annotated[str, _strip(1000)] | None, BeforeValidator(_blank_to_none)]
 OptEmail = Annotated[EmailStr | None, BeforeValidator(_blank_to_none)]
 
 # Vergi no: VKN (10) ya da TCKN (11), yalnız rakam (DB CHECK ile aynı kural).
