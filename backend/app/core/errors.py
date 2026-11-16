@@ -5,7 +5,8 @@ kayıtlı yakalayıcılar bunu standart yanıt zarfına (ADR-10) çevirir. Böyl
 dağınık `try/except` bloğu olmaz ve arayüz her hatada aynı biçimi görür.
 
 Hata kodları PROJECT_SOURCE §9.3'teki SABİT listedir. Arayüz metni `code`'a göre seçer, bu
-yüzden kodlar sonradan sessizce değiştirilmez/eklenmez.
+yüzden kodlar sonradan sessizce değiştirilmez/eklenmez. Tek bilinçli genişleme:
+`IDEMPOTENCY_KEY_REUSED` (OQ-19; spec §9.3 tablosunda da yer alır).
 """
 
 from __future__ import annotations
@@ -38,6 +39,8 @@ class ErrorCode(StrEnum):
     SERIES_EXHAUSTED = "SERIES_EXHAUSTED"
     CUSTOMER_MISMATCH = "CUSTOMER_MISMATCH"
     CONCURRENT_MODIFICATION = "CONCURRENT_MODIFICATION"
+    # OQ-19: aynı Idempotency-Key başka bir seferle yeniden kullanıldı (ilk belge DÖNMEZ).
+    IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED"
     RATE_LIMITED = "RATE_LIMITED"  # çok fazla hatalı deneme; Retry-After başlığı süreyi verir
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
@@ -54,6 +57,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.SERIES_EXHAUSTED: 409,
     ErrorCode.CUSTOMER_MISMATCH: 422,
     ErrorCode.CONCURRENT_MODIFICATION: 409,
+    ErrorCode.IDEMPOTENCY_KEY_REUSED: 409,
     ErrorCode.RATE_LIMITED: 429,
     ErrorCode.INTERNAL_ERROR: 500,
 }

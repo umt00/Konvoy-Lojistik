@@ -1,0 +1,56 @@
+"""Firma (parties) veri erişimi. İş kuralı içermez (ADR-06)."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from sqlalchemy import or_, true
+
+from app.models.party import Party
+from app.repositories.base import TenantRepository, like_contains
+
+PartyRole = Literal["customer", "shipper", "receiver"]
+
+
+class PartyRepository(TenantRepository[Party]):
+    model = Party
+
+    def get(self, party_id: int) -> Party | None:
+        return self._session.execute(
+            self._select().where(Party.id == party_id)
+        ).scalar_one_or_none()
+
+    def add(self, party: Party) -> Party:
+        party.tenant_id = self._tenant_id
+        self._session.add(party)
+        self._session.flush()
+        return party
+
+    def search(
+        self,
+        *,
+        q: str | None,
+        role: PartyRole | None,
+        is_active: bool | None,
+        page: int,
+        page_size: int,
+    ) -> tuple[list[Party], int]:
+        stmt = self._select()
+        if q:
+            pattern = like_contains(q)
+            stmt = stmt.where(
+                or_(
+                    Party.name.like(pattern, escape="\\"),
+                    Party.tax_number.like(pattern, escape="\\"),
+                    Party.city.like(pattern, escape="\\"),
+                )
+            )
+        if role == "customer":
+            stmt = stmt.where(Party.is_customer == true())
+        elif role == "shipper":
+            stmt = stmt.where(Party.is_shipper == true())
+        elif role == "receiver":
+            stmt = stmt.where(Party.is_receiver == true())
+        if is_active is not None:
+            stmt = stmt.where(Party.is_active == is_active)
+        return self._paginate(stmt, Party.name, Party.id, page=page, page_size=page_size)

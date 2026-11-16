@@ -27,8 +27,8 @@ Yararlı seçenekler: `backend/scripts/migrate.sh --status` (neyin uygulandığ�
 `migrate.sh` tekrar çalıştırılabilir (idempotent): uygulanmışları atlar, yenileri uygular. Beklenen çıktı:
 
 ```
-bitti: 7 uygulandı, 0 zaten güncel     # ilk çalıştırma
-bitti: 0 uygulandı, 7 zaten güncel     # sonraki çalıştırmalar
+bitti: 13 uygulandı, 0 zaten güncel    # ilk çalıştırma
+bitti: 0 uygulandı, 13 zaten güncel    # sonraki çalıştırmalar
 ```
 
 ## Kontrol
@@ -37,7 +37,7 @@ bitti: 0 uygulandı, 7 zaten güncel     # sonraki çalıştırmalar
 docker compose exec db bash -c '/opt/mssql-tools18/bin/sqlcmd -C -I -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d ftl -Q "SELECT COUNT(*) AS tablo FROM sys.tables"'
 ```
 
-Beklenen: **16 tablo** (14 iş tablosu + `document_counters` + `schema_migrations`), 48 yabancı anahtar.
+Beklenen: **19 tablo** (`schema_migrations` dahil), 53 yabancı anahtar.
 Bağlantı bilgisi (DBeaver / Azure Data Studio): `localhost,1433`, kullanıcı `sa`, şifre `.env`, veritabanı `ftl`, "Trust server certificate" açık.
 
 ## Sık karşılaşılan sorunlar
@@ -106,3 +106,4 @@ Migration dosyaları ortamdan bağımsızdır: içlerinde sunucu adı, veritaban
 | 010_audit_log.sql | Değişmez denetim izi (`audit_log`): kim/ne zaman/neyi/eski→yeni; UPDATE/DELETE trigger ile reddedilir, uygulama hesabına DENY |
 | 011_roles_dispatcher_viewer.sql | `users.role` CHECK genişler: `DISPATCHER` (irsaliye hazırlayıcı) ve `VIEWER` (izleyici) |
 | 012_login_throttle.sql | Parola deneme sayacı (`login_throttle`): HMAC anahtarlı, kayıtsız e-postalar da sayılır |
+| 013_note_template_fields.sql | Sevk irsaliyesi şablonu alanları: tenant logosu, `transport_jobs.product_code`, `vehicles.owner_title`, irsaliyeye 12 yeni `ss_*` snapshot kolonu (alıcı/gönderen VD-VKN-e-posta-telefon, fiili sevk tarihi, notlar, ürün kodu, araç sahibi) ve BUNLARI da kapsayan yeniden yazılmış değişmezlik trigger'ı |

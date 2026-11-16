@@ -27,7 +27,7 @@
 <header>
   <div>
     <h1>ERD: FTL Platformu</h1>
-    <small>ftl veritabanı, 12 migration. Otomatik üretildi.</small>
+    <small>ftl veritabanı, 13 migration. Otomatik üretildi.</small>
   </div>
   <div class="tools">
     <button id="out" title="Uzaklaştır">−</button>
@@ -232,6 +232,9 @@ erDiagram
         decimal_5_4 default_withholding_rate
         bit is_active
         datetime2 created_at
+        varbinary logo_data "null"
+        nvarchar_50 logo_content_type "null"
+        datetime2 logo_updated_at "null"
     }
     transport_jobs {
         bigint id PK
@@ -263,6 +266,7 @@ erDiagram
         bigint created_by FK "null"
         datetime2 updated_at "null"
         timestamp row_version
+        nvarchar_50 product_code "null"
     }
     transport_note_events {
         bigint id PK
@@ -296,7 +300,7 @@ erDiagram
         nvarchar_20 template_version
         datetime2 created_at
         bigint created_by FK "null"
-        snapshot ss_columns "18 frozen ss_* columns"
+        snapshot ss_columns "30 frozen ss_* columns"
     }
     users {
         bigint id PK
@@ -320,6 +324,7 @@ erDiagram
         bit is_active
         datetime2 created_at
         bigint created_by FK "null"
+        nvarchar_200 owner_title "null"
     }
 </pre></div>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>

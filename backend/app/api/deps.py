@@ -26,7 +26,14 @@ from app.core.mail import EmailSender, sender_from_settings
 from app.core.permissions import Permission, permissions_of
 from app.services.audit_query_service import AuditQueryService
 from app.services.auth_service import AuthService
+from app.services.driver_service import DriverService
+from app.services.note_series_service import NoteSeriesService
+from app.services.note_service import NoteService
+from app.services.party_service import PartyService
+from app.services.tenant_service import TenantService
+from app.services.transport_service import TransportService
 from app.services.user_service import UserService
+from app.services.vehicle_service import VehicleService
 
 # auto_error=False: eksik/yanlış başlıkta FastAPI'nin kendi (zarf dışı) hatası yerine,
 # aşağıda kendi standart 401 yanıtımızı veririz. Şema OpenAPI'ye girer; Swagger'da
@@ -95,3 +102,64 @@ def require_permission(permission: Permission) -> Callable[[RequestContext], Req
         return ctx
 
     return checker
+
+
+# ------------------------------------------------------------------ iş alanı servisleri
+# Her yeni servis için: `get_x_service` + `XServiceDep` (servisler birbirinin repository'sini değil
+# service'ini çağırır, ADR-06).
+
+
+def get_party_service(session: SessionDep) -> PartyService:
+    return PartyService(session)
+
+
+def get_vehicle_service(session: SessionDep) -> VehicleService:
+    return VehicleService(session)
+
+
+def get_driver_service(session: SessionDep) -> DriverService:
+    return DriverService(session)
+
+
+def get_note_series_service(session: SessionDep) -> NoteSeriesService:
+    return NoteSeriesService(session)
+
+
+def get_tenant_service(session: SessionDep) -> TenantService:
+    return TenantService(session)
+
+
+def get_transport_service(session: SessionDep) -> TransportService:
+    return TransportService(session)
+
+
+def get_note_service(session: SessionDep) -> NoteService:
+    return NoteService(session)
+
+
+PartyServiceDep = Annotated[PartyService, Depends(get_party_service)]
+NoteServiceDep = Annotated[NoteService, Depends(get_note_service)]
+TransportServiceDep = Annotated[TransportService, Depends(get_transport_service)]
+TenantServiceDep = Annotated[TenantService, Depends(get_tenant_service)]
+VehicleServiceDep = Annotated[VehicleService, Depends(get_vehicle_service)]
+DriverServiceDep = Annotated[DriverService, Depends(get_driver_service)]
+NoteSeriesServiceDep = Annotated[NoteSeriesService, Depends(get_note_series_service)]
+
+# Sık kullanılan izin bağlamları (bir izne sahip değilse 403)
+MasterReadContext = Annotated[RequestContext, Depends(require_permission(Permission.MASTER_READ))]
+MasterWriteContext = Annotated[RequestContext, Depends(require_permission(Permission.MASTER_WRITE))]
+SeriesManageContext = Annotated[
+    RequestContext, Depends(require_permission(Permission.SERIES_MANAGE))
+]
+TransportReadContext = Annotated[
+    RequestContext, Depends(require_permission(Permission.TRANSPORT_READ))
+]
+TransportManageContext = Annotated[
+    RequestContext, Depends(require_permission(Permission.TRANSPORT_MANAGE))
+]
+NoteReadContext = TransportReadContext
+NotePrintContext = Annotated[RequestContext, Depends(require_permission(Permission.NOTE_PRINT))]
+NoteCancelContext = Annotated[RequestContext, Depends(require_permission(Permission.NOTE_CANCEL))]
+TransportWriteContext = Annotated[
+    RequestContext, Depends(require_permission(Permission.TRANSPORT_WRITE))
+]

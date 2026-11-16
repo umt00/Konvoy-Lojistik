@@ -9,10 +9,29 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1 import account, audit, auth, users
+from app.api.v1 import (
+    account,
+    audit,
+    auth,
+    drivers,
+    note_series,
+    parties,
+    tenant,
+    transport_jobs,
+    transport_notes,
+    users,
+    vehicles,
+)
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(auth.router)
 api_v1_router.include_router(account.router)
 api_v1_router.include_router(users.router)
 api_v1_router.include_router(audit.router)
+api_v1_router.include_router(parties.router)
+api_v1_router.include_router(vehicles.router)
+api_v1_router.include_router(drivers.router)
+api_v1_router.include_router(note_series.router)
+api_v1_router.include_router(tenant.router)
+api_v1_router.include_router(transport_jobs.router)
+api_v1_router.include_router(transport_notes.router)

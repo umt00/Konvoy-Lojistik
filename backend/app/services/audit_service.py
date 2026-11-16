@@ -61,6 +61,52 @@ class AuditAction(StrEnum):
     LOGIN_LOCKED = "LOGIN_LOCKED"  # deneme sınırı aşıldı, giriş geçici kilitlendi
     MFA_FAILED = "MFA_FAILED"
 
+    # --- İş alanı (ADR-14: veri yazan her işlem iz bırakır; ilgili faz eklendikçe kullanılır) ---
+    TENANT_PROFILE_UPDATED = "TENANT_PROFILE_UPDATED"
+    TENANT_LOGO_CHANGED = "TENANT_LOGO_CHANGED"
+    PARTY_CREATED = "PARTY_CREATED"
+    PARTY_UPDATED = "PARTY_UPDATED"
+    VEHICLE_CREATED = "VEHICLE_CREATED"
+    VEHICLE_UPDATED = "VEHICLE_UPDATED"
+    DRIVER_CREATED = "DRIVER_CREATED"
+    DRIVER_UPDATED = "DRIVER_UPDATED"
+    SERIES_CREATED = "SERIES_CREATED"
+    SERIES_DEACTIVATED = "SERIES_DEACTIVATED"
+    JOB_CREATED = "JOB_CREATED"
+    JOB_UPDATED = "JOB_UPDATED"
+    JOB_DUPLICATED = "JOB_DUPLICATED"
+    JOB_PRICING_UPDATED = "JOB_PRICING_UPDATED"
+    JOB_DELIVERED = "JOB_DELIVERED"
+    JOB_CANCELLED = "JOB_CANCELLED"
+    NOTE_ISSUED = "NOTE_ISSUED"
+    NOTE_PRINTED = "NOTE_PRINTED"
+    NOTE_CANCELLED = "NOTE_CANCELLED"
+    INVOICE_CREATED = "INVOICE_CREATED"
+    INVOICE_ISSUED = "INVOICE_ISSUED"
+    INVOICE_CANCELLED = "INVOICE_CANCELLED"
+    INVOICE_EXTERNAL_NUMBER_SET = "INVOICE_EXTERNAL_NUMBER_SET"
+    LEDGER_PAYMENT_RECORDED = "LEDGER_PAYMENT_RECORDED"
+    LEDGER_ENTRY_REVERSED = "LEDGER_ENTRY_REVERSED"
+    LEDGER_OPENING_RECORDED = "LEDGER_OPENING_RECORDED"
+    EXPENSE_RECORDED = "EXPENSE_RECORDED"
+    EXPENSE_CANCELLED = "EXPENSE_CANCELLED"
+
+
+class AuditEntity:
+    """`audit_log.entity_type` değerleri (serbest metin olduğu için tek yerde sabitlenir)."""
+
+    USER = "user"
+    TENANT = "tenant"
+    PARTY = "party"
+    VEHICLE = "vehicle"
+    DRIVER = "driver"
+    NOTE_SERIES = "note_series"
+    TRANSPORT_JOB = "transport_job"
+    TRANSPORT_NOTE = "transport_note"
+    INVOICE = "invoice"
+    LEDGER_ENTRY = "ledger_entry"
+    EXPENSE = "expense"
+
 
 @dataclass(frozen=True, slots=True)
 class AuditActor:

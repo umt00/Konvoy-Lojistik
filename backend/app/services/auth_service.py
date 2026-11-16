@@ -36,6 +36,7 @@ from enum import StrEnum
 
 from sqlalchemy.orm import Session
 
+from app.core.clock import utc_now_naive
 from app.core.config import Settings
 from app.core.context import RequestContext, Role
 from app.core.errors import AppError, ErrorCode
@@ -136,10 +137,6 @@ class _CodeIssue:
     retry_after_seconds: int
 
 
-def _utc_now_naive() -> datetime:
-    """Şimdi (UTC), saat dilimsiz. DATETIME2 kolonları saat dilimi tutmaz; UTC saklanır (ADR-13)."""
-    return datetime.now(UTC).replace(tzinfo=None)
-
 
 def mask_email(email: str) -> str:
     """"kisi@gmail.com" -> "k***@gmail.com". Ekranda kodun nereye gittiğini gösterir."""
@@ -192,7 +189,7 @@ class AuthService:
         """E-posta + parola. MFA kapalıysa token verir; açıksa e-posta kodu adımına geçirir."""
         # DB collation büyük/küçük harfe duyarsız olsa da e-postayı biz de normalize ederiz.
         normalized = email.strip().lower()
-        now = _utc_now_naive()
+        now = utc_now_naive()
         mail: OutgoingMail | None = None
         failure_reason: str | None = None
         retry_after = 0
@@ -284,7 +281,7 @@ class AuthService:
     def verify_mfa(self, challenge_token: str, code: str) -> LoginResult:
         """Doğrulama bileti + e-posta kodu. Doğruysa erişim token'ı verir; değilse 401."""
         claims = self._decode_challenge(challenge_token)
-        now = _utc_now_naive()
+        now = utc_now_naive()
         authenticated: AuthenticatedUser | None = None
 
         with self._session.begin():
@@ -334,7 +331,7 @@ class AuthService:
     def resend_mfa(self, challenge_token: str) -> ResendResult:
         """Kod gelmediyse yenisini üretir. Bekleme süresi ya da saatlik sınır varsa üretmez."""
         claims = self._decode_challenge(challenge_token)
-        now = _utc_now_naive()
+        now = utc_now_naive()
         with self._session.begin():
             record = UserRepository(self._session, claims.tenant_id).get_with_tenant_status(
                 claims.user_id

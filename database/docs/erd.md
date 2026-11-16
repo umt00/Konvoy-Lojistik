@@ -1,6 +1,6 @@
 # ERD: FTL Platformu (otomatik üretildi)
 
-> Kaynak: `ftl` veritabanının katalog görünümleri, 12 migration uygulanmış.
+> Kaynak: `ftl` veritabanının katalog görünümleri, 13 migration uygulanmış.
 > Bu dosyayı elle düzenleme. Yeniden üret: `scripts/generate_erd.py`.
 > Tarayıcıda görmek için: `erd.html` dosyasını aç.
 
@@ -204,6 +204,9 @@ erDiagram
         decimal_5_4 default_withholding_rate
         bit is_active
         datetime2 created_at
+        varbinary logo_data "null"
+        nvarchar_50 logo_content_type "null"
+        datetime2 logo_updated_at "null"
     }
     transport_jobs {
         bigint id PK
@@ -235,6 +238,7 @@ erDiagram
         bigint created_by FK "null"
         datetime2 updated_at "null"
         timestamp row_version
+        nvarchar_50 product_code "null"
     }
     transport_note_events {
         bigint id PK
@@ -268,7 +272,7 @@ erDiagram
         nvarchar_20 template_version
         datetime2 created_at
         bigint created_by FK "null"
-        snapshot ss_columns "18 frozen ss_* columns"
+        snapshot ss_columns "30 frozen ss_* columns"
     }
     users {
         bigint id PK
@@ -292,6 +296,7 @@ erDiagram
         bit is_active
         datetime2 created_at
         bigint created_by FK "null"
+        nvarchar_200 owner_title "null"
     }
 ```
 

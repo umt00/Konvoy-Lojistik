@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, Numeric, Unicode, text
+from sqlalchemy import BigInteger, Boolean, LargeBinary, Numeric, Unicode, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import DATETIME2_0, Base
@@ -33,3 +33,8 @@ class Tenant(Base):
     created_at: Mapped[datetime] = mapped_column(
         DATETIME2_0, nullable=False, server_default=text("SYSUTCDATETIME()")
     )
+    # Logo (013). `deferred`: kullanıcı/tenant her yüklendiğinde (ör. her giriş) 512 KB'a kadar
+    # ikili veri TAŞINMASIN; yalnızca açıkça istenince okunur.
+    logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    logo_content_type: Mapped[str | None] = mapped_column(Unicode(50), nullable=True)
+    logo_updated_at: Mapped[datetime | None] = mapped_column(DATETIME2_0, nullable=True)
