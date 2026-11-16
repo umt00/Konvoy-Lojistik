@@ -17,7 +17,7 @@ Neden elle çizmiyoruz?
 Okunabilirlik için neleri çizmiyoruz?
     Her tabloda tekrar eden `tenant_id -> tenants` ve `created_by -> users` bağlantıları çizilmez;
     çizgi kalabalığı iş ilişkilerini gizler. Bu bağlantılar erd.md sonundaki tabloda yer alır.
-    `ss_*` (snapshot) kolonları tek satırda özetlenir; irsaliye tablosunda 18 tane vardır.
+    `ss_*` (snapshot) kolonları tek satırda özetlenir; irsaliye tablosunda 30 tane vardır.
 """
 
 from __future__ import annotations
