@@ -28,6 +28,7 @@ from app.services.audit_query_service import AuditQueryService
 from app.services.auth_service import AuthService
 from app.services.driver_service import DriverService
 from app.services.note_series_service import NoteSeriesService
+from app.services.note_service import NoteService
 from app.services.party_service import PartyService
 from app.services.tenant_service import TenantService
 from app.services.transport_service import TransportService
@@ -132,7 +133,12 @@ def get_transport_service(session: SessionDep) -> TransportService:
     return TransportService(session)
 
 
+def get_note_service(session: SessionDep) -> NoteService:
+    return NoteService(session)
+
+
 PartyServiceDep = Annotated[PartyService, Depends(get_party_service)]
+NoteServiceDep = Annotated[NoteService, Depends(get_note_service)]
 TransportServiceDep = Annotated[TransportService, Depends(get_transport_service)]
 TenantServiceDep = Annotated[TenantService, Depends(get_tenant_service)]
 VehicleServiceDep = Annotated[VehicleService, Depends(get_vehicle_service)]

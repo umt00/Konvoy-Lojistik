@@ -11,9 +11,10 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Body, Header, Query, Request, Response
 
 from app.api.deps import (
+    NoteServiceDep,
     TransportReadContext,
     TransportServiceDep,
     TransportWriteContext,
@@ -23,6 +24,7 @@ from app.core.envelope import Envelope, ok
 from app.core.middleware import request_id_of
 from app.repositories.transport_job_repository import JobFilter
 from app.schemas.transport import ExecutionStatus, InvoicingStatus, JobCreate, JobOut, JobUpdate
+from app.schemas.transport_note import IdempotencyKey, IssueNoteRequest, NoteOut
 
 router = APIRouter(prefix="/transport-jobs", tags=["Seferler"])
 
@@ -113,3 +115,48 @@ def duplicate_job(
     """Güzergâh, taraflar, araç, şoför, yük cinsi ve fiyat kopyalanır; miktar, tarih, fabrika belge
     no ve not kopyalanmaz. Yeni sefer numarası alır."""
     return ok(service.duplicate(ctx, job_id), request_id_of(request))
+
+
+@router.post(
+    "/{job_id}/issue-note",
+    status_code=201,
+    response_model=Envelope[NoteOut],
+    summary="İrsaliye düzenle",
+    responses={
+        **WRITE_ERRORS,
+        200: {"model": Envelope[NoteOut], "description": "Aynı Idempotency-Key: mevcut belge."},
+    },
+)
+def issue_note(
+    job_id: int,
+    request: Request,
+    response: Response,
+    ctx: TransportWriteContext,
+    service: NoteServiceDep,
+    body: Annotated[IssueNoteRequest | None, Body()] = None,
+    idempotency_key: Annotated[
+        IdempotencyKey | None,
+        Header(alias="Idempotency-Key", description="Çift tıklama koruması (BR-NOTE-06)."),
+    ] = None,
+) -> Envelope[NoteOut]:
+    """Taslak seferden irsaliye düzenler: zorunlu alan kontrolü, koçandan **boşluksuz** numara,
+    snapshot ile belge kaydı ve sefer `DISPATCHED`. Hepsi TEK transaction'dır; hata olursa numara
+    harcanmaz.
+
+    - **201**: yeni belge. **200**: aynı `Idempotency-Key` ile tekrar, mevcut belge döner.
+    - Aynı anahtar başka seferle: `409 IDEMPOTENCY_KEY_REUSED`.
+    - Seferde aktif irsaliye varsa `409 NOTE_ALREADY_ISSUED`.
+    - Koçan yok/bitti: `409 SERIES_EXHAUSTED`; birden çok aktif koçan ve `series_id` yok: `422`.
+    - Eksik alanlar `422 VALIDATION_ERROR` ile **hepsi birlikte** listelenir.
+    """
+    options = body or IssueNoteRequest()
+    note, is_new = service.issue_note(
+        ctx,
+        job_id,
+        series_id=options.series_id,
+        dispatch_date=options.dispatch_date,
+        idempotency_key=idempotency_key,
+    )
+    if not is_new:
+        response.status_code = 200
+    return ok(note, request_id_of(request))

@@ -34,6 +34,7 @@ AUDITED_ROUTES: dict[tuple[str, str], str] = {
     ("post", "/api/v1/transport-jobs"): "JOB_CREATED",
     ("patch", "/api/v1/transport-jobs/{job_id}"): "JOB_UPDATED",
     ("post", "/api/v1/transport-jobs/{job_id}/duplicate"): "JOB_DUPLICATED",
+    ("post", "/api/v1/transport-jobs/{job_id}/issue-note"): "NOTE_ISSUED",
     ("post", "/api/v1/parties"): "PARTY_CREATED",
     ("patch", "/api/v1/parties/{party_id}"): "PARTY_UPDATED",
     ("post", "/api/v1/vehicles"): "VEHICLE_CREATED",
