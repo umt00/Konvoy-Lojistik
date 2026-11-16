@@ -29,6 +29,7 @@ from app.services.auth_service import AuthService
 from app.services.driver_service import DriverService
 from app.services.note_series_service import NoteSeriesService
 from app.services.party_service import PartyService
+from app.services.tenant_service import TenantService
 from app.services.user_service import UserService
 from app.services.vehicle_service import VehicleService
 
@@ -122,7 +123,12 @@ def get_note_series_service(session: SessionDep) -> NoteSeriesService:
     return NoteSeriesService(session)
 
 
+def get_tenant_service(session: SessionDep) -> TenantService:
+    return TenantService(session)
+
+
 PartyServiceDep = Annotated[PartyService, Depends(get_party_service)]
+TenantServiceDep = Annotated[TenantService, Depends(get_tenant_service)]
 VehicleServiceDep = Annotated[VehicleService, Depends(get_vehicle_service)]
 DriverServiceDep = Annotated[DriverService, Depends(get_driver_service)]
 NoteSeriesServiceDep = Annotated[NoteSeriesService, Depends(get_note_series_service)]
