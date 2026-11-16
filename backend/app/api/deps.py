@@ -30,6 +30,7 @@ from app.services.driver_service import DriverService
 from app.services.note_series_service import NoteSeriesService
 from app.services.party_service import PartyService
 from app.services.tenant_service import TenantService
+from app.services.transport_service import TransportService
 from app.services.user_service import UserService
 from app.services.vehicle_service import VehicleService
 
@@ -127,7 +128,12 @@ def get_tenant_service(session: SessionDep) -> TenantService:
     return TenantService(session)
 
 
+def get_transport_service(session: SessionDep) -> TransportService:
+    return TransportService(session)
+
+
 PartyServiceDep = Annotated[PartyService, Depends(get_party_service)]
+TransportServiceDep = Annotated[TransportService, Depends(get_transport_service)]
 TenantServiceDep = Annotated[TenantService, Depends(get_tenant_service)]
 VehicleServiceDep = Annotated[VehicleService, Depends(get_vehicle_service)]
 DriverServiceDep = Annotated[DriverService, Depends(get_driver_service)]
@@ -138,4 +144,10 @@ MasterReadContext = Annotated[RequestContext, Depends(require_permission(Permiss
 MasterWriteContext = Annotated[RequestContext, Depends(require_permission(Permission.MASTER_WRITE))]
 SeriesManageContext = Annotated[
     RequestContext, Depends(require_permission(Permission.SERIES_MANAGE))
+]
+TransportReadContext = Annotated[
+    RequestContext, Depends(require_permission(Permission.TRANSPORT_READ))
+]
+TransportWriteContext = Annotated[
+    RequestContext, Depends(require_permission(Permission.TRANSPORT_WRITE))
 ]
