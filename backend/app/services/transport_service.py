@@ -1,11 +1,12 @@
 """Sefer (transport_jobs) iş kuralları (ADR-06). P2a: taslak oluştur, düzenle, kopyala, listele.
 
-Durum geçişleri (irsaliye düzenleme, teslim, iptal) P2b ve P3'tedir; burada `execution_status` ve
-`invoicing_status` ASLA genel PATCH ile değişmez (ADR-10).
+Durum geçişleri (irsaliye düzenleme P2b; teslim ve iptal P3) ayrı eylem uç noktalarıdır;
+`execution_status` ve `invoicing_status` ASLA genel PATCH ile değişmez (ADR-10).
 
 Kurallar
   BR-JOB-01  Taslak eksik alanla kaydedilebilir.
   BR-JOB-02  `job_number` servis üretir (`S-{yıl}-{6 hane}`), boşluk kabul edilir.
+  BR-JOB-04  `deliver` yalnızca DISPATCHED seferde; `delivered_at` varsayılan şimdi.
   BR-JOB-03  DRAFT dışında irsaliyeye basılan alanlar kilitlidir; fiyat alanları INVOICED olana
              dek serbesttir; INVOICED seferde finansal alanlar da kilitlenir.
   İyimser kilit: `row_version` iki katmanda doğrulanır. (1) İstemcinin gönderdiği sürüm okunan
@@ -17,12 +18,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
-from app.core.clock import utc_now_naive
+from app.core.clock import today_istanbul, utc_now_naive
 from app.core.context import RequestContext
 from app.core.db_errors import translate_db_errors
 from app.core.envelope import ErrorDetail
@@ -31,6 +33,7 @@ from app.core.money import q_money, q_qty
 from app.core.permissions import Permission
 from app.models.transport_job import TransportJob
 from app.repositories.transport_job_repository import JobFilter, JobRow, TransportJobRepository
+from app.repositories.transport_note_repository import TransportNoteRepository
 from app.schemas.transport import JobCreate, JobOut, JobUpdate
 from app.services.audit_service import (
     AuditAction,
@@ -43,6 +46,7 @@ from app.services.audit_service import (
 )
 from app.services.guards import not_found, require
 from app.services.master_refs import MasterDataRefs
+from app.services.note_service import NoteService
 from app.services.numbering import NumberingService
 
 # İrsaliyeye BASILAN alanlar: sefer DRAFT'tan çıkınca değişmez (BR-JOB-03). `product_code` ve
@@ -163,6 +167,17 @@ def _locked_error(fields: list[str], reason: str) -> AppError:
         ErrorCode.INVALID_STATE_TRANSITION,
         reason,
         [ErrorDetail(field=field, rule="BR-JOB-03") for field in sorted(fields)],
+    )
+
+
+DELIVERY_CLOCK_SKEW = timedelta(minutes=5)  # istemci saati hafif ileri olabilir
+
+
+def _delivery_error(message: str) -> AppError:
+    return AppError(
+        ErrorCode.VALIDATION_ERROR,
+        message,
+        [ErrorDetail(field="delivered_at", rule="BR-JOB-04")],
     )
 
 
@@ -328,6 +343,117 @@ class TransportService:
                 changes={
                     **created({"job_number": job.job_number, **_values(job)}),
                     **detail(source_job_id=source.id),
+                },
+            )
+            return self._view(repo, job.id)
+
+    # ------------------------------------------------------------------------------- P3: durum
+
+    def deliver(
+        self, ctx: RequestContext, job_id: int, delivered_at: datetime | None = None
+    ) -> JobOut:
+        """BR-JOB-04: yalnızca DISPATCHED. Teslim zamanı gelecekte olamaz ve sevk tarihinden
+        önce olamaz (sevk tarihi irsaliyeye basılan `ss_dispatch_date`)."""
+        require(ctx, Permission.TRANSPORT_MANAGE)
+        now = utc_now_naive()
+        moment = now
+        if delivered_at is not None:
+            moment = delivered_at.astimezone(UTC).replace(tzinfo=None, microsecond=0)
+        with translate_db_errors(), _conflict_on_stale(), self._session.begin():
+            repo = TransportJobRepository(self._session, ctx.tenant_id)
+            job = repo.get_for_update(job_id)
+            if job is None:
+                raise not_found("Sefer")
+            if job.execution_status != "DISPATCHED":
+                raise AppError(
+                    ErrorCode.INVALID_STATE_TRANSITION,
+                    "Yalnızca irsaliyesi düzenlenmiş (DISPATCHED) sefer teslim edilebilir; "
+                    f"bu sefer {job.execution_status}.",
+                    [ErrorDetail(field="execution_status", rule="BR-JOB-04")],
+                )
+            if moment > now + DELIVERY_CLOCK_SKEW:
+                raise _delivery_error("Teslim zamanı gelecekte olamaz.")
+            note = TransportNoteRepository(self._session, ctx.tenant_id).get_active_for_job(job.id)
+            floor = note.ss_dispatch_date or note.issue_date if note is not None else None
+            if floor is not None and today_istanbul(moment.replace(tzinfo=UTC)) < floor:
+                raise _delivery_error("Teslim tarihi sevk tarihinden önce olamaz.")
+
+            before = {"execution_status": job.execution_status, "delivered_at": job.delivered_at}
+            job.execution_status = "DELIVERED"
+            job.delivered_at = moment
+            job.updated_at = now
+            self._session.flush()
+            self._audit.record(
+                tenant_id=ctx.tenant_id,
+                actor=AuditActor.of(ctx),
+                action=AuditAction.JOB_DELIVERED,
+                entity_type=AuditEntity.TRANSPORT_JOB,
+                entity_id=job.id,
+                changes=diff(
+                    before,
+                    {"execution_status": "DELIVERED", "delivered_at": job.delivered_at},
+                ),
+            )
+            return self._view(repo, job.id)
+
+    def cancel(self, ctx: RequestContext, job_id: int, reason: str) -> JobOut:
+        """DRAFT -> CANCELLED. DISPATCHED -> aktif irsaliye AYNI transaction'da `JOB_CANCELLED`
+        ile iptal edilir. DELIVERED ve faturalanmış sefer iptal edilemez."""
+        require(ctx, Permission.TRANSPORT_MANAGE)
+        reason_text = reason.strip()
+        if not reason_text:
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR,
+                "İptal gerekçesi yazılmalı.",
+                [ErrorDetail(field="reason", rule="required")],
+            )
+        with translate_db_errors(), _conflict_on_stale(), self._session.begin():
+            repo = TransportJobRepository(self._session, ctx.tenant_id)
+            job = repo.get_for_update(job_id)  # kilit sırası: sefer -> irsaliye
+            if job is None:
+                raise not_found("Sefer")
+            if job.invoicing_status == "INVOICED":
+                raise AppError(
+                    ErrorCode.INVALID_STATE_TRANSITION,
+                    "Faturalanmış sefer iptal edilemez. Önce faturayı iptal edin.",
+                    [ErrorDetail(field="invoicing_status", rule="BR-JOB-03")],
+                )
+            if job.execution_status not in ("DRAFT", "DISPATCHED"):
+                raise AppError(
+                    ErrorCode.INVALID_STATE_TRANSITION,
+                    f"{job.execution_status} durumundaki sefer iptal edilemez.",
+                    [ErrorDetail(field="execution_status", rule="D6")],
+                )
+
+            before = job.execution_status
+            if before == "DISPATCHED":
+                notes = TransportNoteRepository(self._session, ctx.tenant_id)
+                active = notes.get_active_for_job(job.id)
+                locked = notes.get_for_update(active.id) if active is not None else None
+                if locked is None:  # DISPATCHED seferin aktif irsaliyesi olmalı
+                    raise AppError(ErrorCode.INTERNAL_ERROR, "Beklenmeyen bir hata oluştu.")
+                NoteService(self._session).cancel_locked(
+                    ctx,
+                    job,
+                    locked,
+                    reason_code="JOB_CANCELLED",
+                    reason_text=reason_text,
+                    job_to="CANCELLED",
+                )
+            else:
+                job.execution_status = "CANCELLED"
+                job.cancel_reason = reason_text
+                job.updated_at = utc_now_naive()
+                self._session.flush()
+            self._audit.record(
+                tenant_id=ctx.tenant_id,
+                actor=AuditActor.of(ctx),
+                action=AuditAction.JOB_CANCELLED,
+                entity_type=AuditEntity.TRANSPORT_JOB,
+                entity_id=job.id,
+                changes={
+                    **diff({"execution_status": before}, {"execution_status": "CANCELLED"}),
+                    **detail(reason=reason_text),
                 },
             )
             return self._view(repo, job.id)

@@ -1,7 +1,7 @@
 """`/api/v1/transport-jobs`: seferler (taslak, düzenle, kopyala, listele).
 
-Durum değiştiren eylemler (irsaliye düzenle, teslim, iptal) REST "eylem" uç noktalarıdır ve sonraki
-fazlardadır; durum kolonları bu uçtaki PATCH ile DEĞİŞMEZ (ADR-10).
+Durum değiştiren eylemler (irsaliye düzenle, teslim, iptal) REST "eylem" uç noktalarıdır; durum
+kolonları bu uçtaki PATCH ile DEĞİŞMEZ (ADR-10).
 
 NOT: `/transport-jobs/bulk-pricing` (P4) sabit yoldur ve `/{job_id}`'den ÖNCE kaydedilmelidir.
 """
@@ -15,6 +15,7 @@ from fastapi import APIRouter, Body, Header, Query, Request, Response
 
 from app.api.deps import (
     NoteServiceDep,
+    TransportManageContext,
     TransportReadContext,
     TransportServiceDep,
     TransportWriteContext,
@@ -24,7 +25,13 @@ from app.core.envelope import Envelope, ok
 from app.core.middleware import request_id_of
 from app.repositories.transport_job_repository import JobFilter
 from app.schemas.transport import ExecutionStatus, InvoicingStatus, JobCreate, JobOut, JobUpdate
-from app.schemas.transport_note import IdempotencyKey, IssueNoteRequest, NoteOut
+from app.schemas.transport_note import (
+    CancelJobRequest,
+    DeliverJobRequest,
+    IdempotencyKey,
+    IssueNoteRequest,
+    NoteOut,
+)
 
 router = APIRouter(prefix="/transport-jobs", tags=["Seferler"])
 
@@ -160,3 +167,41 @@ def issue_note(
     if not is_new:
         response.status_code = 200
     return ok(note, request_id_of(request))
+
+
+@router.post(
+    "/{job_id}/deliver",
+    response_model=Envelope[JobOut],
+    summary="Seferi teslim edildi yap",
+    responses=WRITE_ERRORS,
+)
+def deliver_job(
+    job_id: int,
+    request: Request,
+    ctx: TransportManageContext,
+    service: TransportServiceDep,
+    body: Annotated[DeliverJobRequest | None, Body()] = None,
+) -> Envelope[JobOut]:
+    """Yalnızca `DISPATCHED` sefer (BR-JOB-04). `delivered_at` verilmezse şimdi; gelecekte ya da
+    sevk tarihinden önce olamaz (`422`). Teslimden sonra irsaliye iptal edilemez (D6)."""
+    options = body or DeliverJobRequest()
+    return ok(service.deliver(ctx, job_id, options.delivered_at), request_id_of(request))
+
+
+@router.post(
+    "/{job_id}/cancel",
+    response_model=Envelope[JobOut],
+    summary="Seferi iptal et",
+    responses=WRITE_ERRORS,
+)
+def cancel_job(
+    job_id: int,
+    body: CancelJobRequest,
+    request: Request,
+    ctx: TransportManageContext,
+    service: TransportServiceDep,
+) -> Envelope[JobOut]:
+    """`DRAFT` -> `CANCELLED`. `DISPATCHED` ise aktif irsaliye aynı transaction'da `JOB_CANCELLED`
+    gerekçesiyle iptal edilir (numara harcanmış kalır, BR-NOTE-08). `DELIVERED` ve faturalanmış
+    sefer iptal edilemez (`409`)."""
+    return ok(service.cancel(ctx, job_id, body.reason), request_id_of(request))

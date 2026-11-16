@@ -1,4 +1,4 @@
-"""İrsaliye düzenleme (issue-note): sistemin çekirdeği (ADR-03, ADR-04, ADR-07). P2b.
+"""İrsaliye düzenleme (issue-note), baskı, iptal ve okuma: sistemin çekirdeği (ADR-03/04/07).
 
 Tek transaction içinde: sefer kilidi -> ön koşullar -> koçandan boşluksuz numara -> snapshot ile
 belge kaydı -> olay kaydı -> sefer DISPATCHED. Herhangi bir adım hata verirse HEPSİ geri alınır ve
@@ -13,6 +13,13 @@ Kilit ve yarış stratejisi (spec §8.1'e eklemeler)
     ihlali transaction DIŞINDA yakalanır ve mevcut belge yeni bir transaction'da okunup döndürülür.
   * Seferde aktif irsaliye varsa NOTE_ALREADY_ISSUED (durum DRAFT değilse de önce bu), yoksa ve
     durum DRAFT değilse INVALID_STATE_TRANSITION.
+
+P3 (baskı/iptal)
+  * KİLİT SIRASI her yerde sefer -> irsaliye (deadlock önlemi). `print_note` yalnızca irsaliyeyi,
+    `cancel_note` önce seferi sonra irsaliyeyi kilitler; çevrim oluşamaz.
+  * Baskı verisi YALNIZCA `ss_*` kolonlarından üretilir (BR-PRINT-01). Sayaç/olay/audit commit
+    olduktan SONRA yanıt döner: tarayıcının yazdır penceresi başarı sayılmaz (BR-PRINT-04, ADR-07).
+  * Aynı irsaliyeye paralel iki baskı sayacı KAYBETMEZ: okuma `UPDLOCK` ile yapılır.
 """
 
 from __future__ import annotations
@@ -31,10 +38,23 @@ from app.core.permissions import Permission
 from app.models.note_series import NoteSeries
 from app.models.transport_job import TransportJob
 from app.models.transport_note import TransportNote, TransportNoteEvent
+from app.repositories.invoice_item_repository import InvoiceItemRepository
 from app.repositories.note_series_repository import NoteSeriesRepository
 from app.repositories.transport_job_repository import TransportJobRepository
-from app.repositories.transport_note_repository import NoteEventRepository, TransportNoteRepository
-from app.schemas.transport_note import NoteOut, NoteSnapshot
+from app.repositories.transport_note_repository import (
+    NoteEventRepository,
+    NoteFilter,
+    NoteRow,
+    TransportNoteRepository,
+)
+from app.schemas.transport_note import (
+    NoteDetail,
+    NoteEventOut,
+    NoteOut,
+    NoteSnapshot,
+    NoteSummary,
+    PrintData,
+)
 from app.services.audit_service import (
     AuditAction,
     AuditActor,
@@ -42,6 +62,7 @@ from app.services.audit_service import (
     AuditService,
     created,
     detail,
+    diff,
 )
 from app.services.guards import not_found, require
 from app.services.master_refs import MasterDataRefs
@@ -88,9 +109,13 @@ _SNAPSHOT_FIELDS = (
 )
 
 
+def _snapshot_of(note: TransportNote) -> NoteSnapshot:
+    return NoteSnapshot(**{name: getattr(note, f"ss_{name}") for name in _SNAPSHOT_FIELDS})
+
+
 def note_out(note: TransportNote, job_number: str) -> NoteOut:
     """Belge -> API yanıtı. YALNIZCA `ss_*` kolonlarından üretilir (BR-PRINT-01)."""
-    snapshot = NoteSnapshot(**{name: getattr(note, f"ss_{name}") for name in _SNAPSHOT_FIELDS})
+    snapshot = _snapshot_of(note)
     return NoteOut(
         id=note.id,
         job_id=note.job_id,
@@ -103,8 +128,42 @@ def note_out(note: TransportNote, job_number: str) -> NoteOut:
         issued_at=note.issued_at,
         issued_by=note.issued_by,
         print_count=note.print_count,
+        last_printed_at=note.last_printed_at,
         template_version=note.template_version,
+        cancel_reason_code=note.cancel_reason_code,  # type: ignore[arg-type]
+        cancel_reason_text=note.cancel_reason_text,
+        cancelled_at=note.cancelled_at,
+        cancelled_by=note.cancelled_by,
         snapshot=snapshot,
+    )
+
+
+def _summary(row: NoteRow) -> NoteSummary:
+    note = row.note
+    return NoteSummary(
+        id=note.id,
+        job_id=note.job_id,
+        job_number=row.job_number,
+        status=note.status,  # type: ignore[arg-type]
+        document_number=note.document_number,
+        issue_date=note.issue_date,
+        print_count=note.print_count,
+        shipper_title=note.ss_shipper_title,
+        receiver_title=note.ss_receiver_title,
+        vehicle_plate=note.ss_vehicle_plate,
+        origin=note.ss_origin,
+        destination=note.ss_destination,
+        cargo_description=note.ss_cargo_description,
+        quantity=note.ss_quantity,
+        unit=note.ss_unit,  # type: ignore[arg-type]
+        cancel_reason_code=note.cancel_reason_code,  # type: ignore[arg-type]
+        cancelled_at=note.cancelled_at,
+    )
+
+
+def _bad_state(message: str, rule: str) -> AppError:
+    return AppError(
+        ErrorCode.INVALID_STATE_TRANSITION, message, [ErrorDetail(field="status", rule=rule)]
     )
 
 
@@ -321,3 +380,178 @@ class NoteService:
         job.execution_status = "DISPATCHED"
         job.updated_at = utc_now_naive()
         self._session.flush()
+
+    # ------------------------------------------------------------------------------ P3: okuma
+
+    def search(
+        self, ctx: RequestContext, criteria: NoteFilter, *, page: int, page_size: int
+    ) -> tuple[list[NoteSummary], int]:
+        require(ctx, Permission.TRANSPORT_READ)
+        with self._session.begin():
+            rows, total = TransportNoteRepository(self._session, ctx.tenant_id).search(
+                criteria, page=page, page_size=page_size
+            )
+            return [_summary(row) for row in rows], total
+
+    def get(self, ctx: RequestContext, note_id: int) -> NoteDetail:
+        """Belge + olay geçmişi. Başka şirketin belgesi 404 (BR-SEC-02)."""
+        require(ctx, Permission.TRANSPORT_READ)
+        with self._session.begin():
+            row = TransportNoteRepository(self._session, ctx.tenant_id).get_view(note_id)
+            if row is None:
+                raise not_found("İrsaliye")
+            events = NoteEventRepository(self._session, ctx.tenant_id).for_note(note_id)
+            base = note_out(row.note, row.job_number)
+            return NoteDetail(
+                **base.model_dump(),
+                events=[
+                    NoteEventOut(
+                        id=e.id,
+                        event_type=e.event_type,
+                        user_id=e.user_id,
+                        occurred_at=e.occurred_at,
+                        detail=e.detail,
+                    )
+                    for e in events
+                ],
+            )
+
+    # ------------------------------------------------------------------------------ P3: baskı
+
+    def print_note(self, ctx: RequestContext, note_id: int) -> PrintData:
+        """BR-PRINT-01/02: sayaç +1, olay (PRINTED ilk, sonra REPRINTED), audit; veri `ss_*`'den."""
+        require(ctx, Permission.NOTE_PRINT)
+        with translate_db_errors(), self._session.begin():
+            notes = TransportNoteRepository(self._session, ctx.tenant_id)
+            note = notes.get_for_update(note_id)
+            if note is None:
+                raise not_found("İrsaliye")
+            if note.status != "ISSUED":
+                raise _bad_state("İptal edilmiş irsaliye basılamaz.", "BR-PRINT-02")
+
+            is_reprint = note.print_count > 0
+            printed_at = utc_now_naive()
+            before_count = note.print_count
+            note.print_count = before_count + 1
+            note.last_printed_at = printed_at
+            note.last_printed_by = ctx.user_id
+            self._session.flush()
+            NoteEventRepository(self._session, ctx.tenant_id).add(
+                TransportNoteEvent(
+                    note_id=note.id,
+                    event_type="REPRINTED" if is_reprint else "PRINTED",
+                    user_id=ctx.user_id,
+                )
+            )
+            self._audit.record(
+                tenant_id=ctx.tenant_id,
+                actor=AuditActor.of(ctx),
+                action=AuditAction.NOTE_PRINTED,
+                entity_type=AuditEntity.TRANSPORT_NOTE,
+                entity_id=note.id,
+                changes={
+                    **diff({"print_count": before_count}, {"print_count": note.print_count}),
+                    **detail(document_number=note.document_number, reprint=is_reprint),
+                },
+            )
+            return PrintData(
+                note_id=note.id,
+                document_number=note.document_number,
+                template_version=note.template_version,
+                print_count=note.print_count,
+                is_reprint=is_reprint,
+                printed_at=printed_at,
+                snapshot=_snapshot_of(note),
+            )
+
+    # ------------------------------------------------------------------------------ P3: iptal
+
+    def cancel_note(
+        self, ctx: RequestContext, note_id: int, reason_code: str, reason_text: str | None
+    ) -> NoteOut:
+        """BR-NOTE-09/10 + D6. Sefer DRAFT'a döner. Hepsi tek transaction."""
+        require(ctx, Permission.NOTE_CANCEL)
+        text_value = (reason_text or "").strip() or None
+        if reason_code == "OTHER" and text_value is None:
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR,
+                "Gerekçe 'Diğer' ise açıklama yazılmalı.",
+                [ErrorDetail(field="reason_text", rule="BR-NOTE-09")],
+            )
+        with translate_db_errors(), self._session.begin():
+            tenant_id = ctx.tenant_id
+            notes = TransportNoteRepository(self._session, tenant_id)
+            probe = notes.get(note_id)
+            if probe is None:
+                raise not_found("İrsaliye")
+            # Kilit sırası: sefer -> irsaliye.
+            job = TransportJobRepository(self._session, tenant_id).get_for_update(probe.job_id)
+            note = notes.get_for_update(note_id)
+            if job is None or note is None:
+                raise AppError(ErrorCode.INTERNAL_ERROR, "Beklenmeyen bir hata oluştu.")
+            self.cancel_locked(
+                ctx, job, note, reason_code=reason_code, reason_text=text_value, job_to="DRAFT"
+            )
+            return note_out(note, job.job_number)
+
+    def cancel_locked(
+        self,
+        ctx: RequestContext,
+        job: TransportJob,
+        note: TransportNote,
+        *,
+        reason_code: str,
+        reason_text: str | None,
+        job_to: str,
+    ) -> None:
+        """İptalin ortak gövdesi. ÇAĞIRAN, sefer VE irsaliyeyi (bu sırayla) kilitlemiş ve açık bir
+        transaction içinde olmalıdır. `cancel_job` da bunu kullanır (`job_to='CANCELLED'`)."""
+        if note.status != "ISSUED":
+            raise _bad_state("Bu irsaliye zaten iptal edilmiş.", "BR-NOTE-09")
+        if job.execution_status == "DELIVERED":  # D6
+            raise _bad_state("Teslim edilmiş seferin irsaliyesi iptal edilemez.", "D6")
+        if InvoiceItemRepository(self._session, ctx.tenant_id).has_active_item_for_note(note.id):
+            raise AppError(  # BR-NOTE-10
+                ErrorCode.NOTE_ALREADY_INVOICED,
+                "Bu irsaliye aktif bir faturada; önce fatura iptal edilmeli.",
+                [ErrorDetail(field="status", rule="BR-NOTE-10")],
+            )
+
+        now = utc_now_naive()
+        note.status = "CANCELLED"
+        note.cancel_reason_code = reason_code
+        note.cancel_reason_text = reason_text
+        note.cancelled_at = now
+        note.cancelled_by = ctx.user_id
+        self._session.flush()
+        NoteEventRepository(self._session, ctx.tenant_id).add(
+            TransportNoteEvent(
+                note_id=note.id,
+                event_type="CANCELLED",
+                user_id=ctx.user_id,
+                detail=(f"{reason_code}: {reason_text}" if reason_text else reason_code)[:500],
+            )
+        )
+        job_before = job.execution_status
+        job.execution_status = job_to
+        if job_to == "CANCELLED":
+            job.cancel_reason = reason_text
+        job.updated_at = now
+        self._session.flush()
+        self._audit.record(
+            tenant_id=ctx.tenant_id,
+            actor=AuditActor.of(ctx),
+            action=AuditAction.NOTE_CANCELLED,
+            entity_type=AuditEntity.TRANSPORT_NOTE,
+            entity_id=note.id,
+            changes={
+                **diff({"status": "ISSUED"}, {"status": "CANCELLED"}),
+                **detail(
+                    document_number=note.document_number,
+                    reason_code=reason_code,
+                    reason_text=reason_text,
+                    job_status_before=job_before,
+                    job_status_after=job_to,
+                ),
+            },
+        )

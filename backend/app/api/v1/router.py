@@ -18,6 +18,7 @@ from app.api.v1 import (
     parties,
     tenant,
     transport_jobs,
+    transport_notes,
     users,
     vehicles,
 )
@@ -33,3 +34,4 @@ api_v1_router.include_router(drivers.router)
 api_v1_router.include_router(note_series.router)
 api_v1_router.include_router(tenant.router)
 api_v1_router.include_router(transport_jobs.router)
+api_v1_router.include_router(transport_notes.router)

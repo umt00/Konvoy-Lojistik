@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.core.money import Quantity
 from app.schemas.transport import JobUnit
@@ -36,6 +36,10 @@ class IssueNoteRequest(BaseModel):
     dispatch_date: date | None = Field(
         default=None, description="Fiili Sevk Tarihi. Verilmezse planlanan tarih, o da yoksa bugün."
     )
+
+
+CancelReason = Literal["SPOILED_FORM", "WRONG_DATA", "JOB_CANCELLED", "OTHER"]
+NoteStatus = Literal["ISSUED", "CANCELLED"]
 
 
 class NoteSnapshot(BaseModel):
@@ -74,7 +78,7 @@ class NoteOut(BaseModel):
     id: int
     job_id: int
     job_number: str
-    status: Literal["ISSUED", "CANCELLED"]
+    status: NoteStatus
     document_number: str = Field(description="Matbu formun numarası, örn. A-000123.")
     series_code: str
     sequence_number: int
@@ -82,5 +86,80 @@ class NoteOut(BaseModel):
     issued_at: datetime
     issued_by: int
     print_count: int
+    last_printed_at: datetime | None = None
     template_version: str
+    cancel_reason_code: CancelReason | None = None
+    cancel_reason_text: str | None = None
+    cancelled_at: datetime | None = None
+    cancelled_by: int | None = None
     snapshot: NoteSnapshot
+
+
+class NoteEventOut(BaseModel):
+    id: int
+    event_type: str
+    user_id: int
+    occurred_at: datetime
+    detail: str | None
+
+
+class NoteDetail(NoteOut):
+    """Belge + olay geçmişi (en eski olay önce)."""
+
+    events: list[NoteEventOut]
+
+
+class NoteSummary(BaseModel):
+    """Liste satırı: ekranın ihtiyacı olan özet (tamamı `ss_*` kolonlarından)."""
+
+    id: int
+    job_id: int
+    job_number: str
+    status: NoteStatus
+    document_number: str
+    issue_date: date
+    print_count: int
+    shipper_title: str
+    receiver_title: str
+    vehicle_plate: str
+    origin: str
+    destination: str
+    cargo_description: str
+    quantity: Quantity
+    unit: JobUnit
+    cancel_reason_code: CancelReason | None = None
+    cancelled_at: datetime | None = None
+
+
+class PrintData(BaseModel):
+    """Baskı verisi: YALNIZCA `ss_*` + belge no + şablon sürümü (BR-PRINT-01)."""
+
+    note_id: int
+    document_number: str
+    template_version: str
+    print_count: int = Field(description="Bu baskı DAHİL toplam baskı sayısı.")
+    is_reprint: bool
+    printed_at: datetime
+    snapshot: NoteSnapshot
+
+
+class CancelNoteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # JOB_CANCELLED yalnızca sefer iptalinden gelir; doğrudan seçilemez.
+    reason_code: Literal["SPOILED_FORM", "WRONG_DATA", "OTHER"]
+    reason_text: str | None = Field(default=None, max_length=500)
+
+
+class DeliverJobRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    delivered_at: AwareDatetime | None = Field(
+        default=None, description="Teslim zamanı (saat dilimli). Verilmezse şimdi."
+    )
+
+
+class CancelJobRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=500)

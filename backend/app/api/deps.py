@@ -154,6 +154,12 @@ SeriesManageContext = Annotated[
 TransportReadContext = Annotated[
     RequestContext, Depends(require_permission(Permission.TRANSPORT_READ))
 ]
+TransportManageContext = Annotated[
+    RequestContext, Depends(require_permission(Permission.TRANSPORT_MANAGE))
+]
+NoteReadContext = TransportReadContext
+NotePrintContext = Annotated[RequestContext, Depends(require_permission(Permission.NOTE_PRINT))]
+NoteCancelContext = Annotated[RequestContext, Depends(require_permission(Permission.NOTE_CANCEL))]
 TransportWriteContext = Annotated[
     RequestContext, Depends(require_permission(Permission.TRANSPORT_WRITE))
 ]

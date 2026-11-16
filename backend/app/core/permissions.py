@@ -23,6 +23,7 @@ class Permission(StrEnum):
 
     TRANSPORT_READ = "transport:read"  # sefer ve irsaliyeleri görmek
     TRANSPORT_WRITE = "transport:write"  # sefer girmek/düzenlemek, irsaliye düzenlemek
+    TRANSPORT_MANAGE = "transport:manage"  # seferi teslim etmek / iptal etmek (DISPATCHER yok)
     NOTE_PRINT = "note:print"  # irsaliyeyi yazdırmak
     NOTE_CANCEL = "note:cancel"  # irsaliyeyi iptal etmek
     MASTER_READ = "master:read"  # firma/araç/şoför/koçan kartlarını görmek
@@ -55,6 +56,7 @@ ROLE_PERMISSIONS: Mapping[Role, frozenset[Permission]] = MappingProxyType(
             {
                 Permission.TRANSPORT_READ,
                 Permission.TRANSPORT_WRITE,
+                Permission.TRANSPORT_MANAGE,
                 Permission.NOTE_PRINT,
                 Permission.NOTE_CANCEL,
                 Permission.MASTER_READ,
