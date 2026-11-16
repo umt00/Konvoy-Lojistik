@@ -2,8 +2,9 @@
 
 Kurallar:
   * Her test kendi şirketini (tenant) ve kullanıcısını açar; başka testin verisine dokunmaz.
-  * Test bitince açılan kayıtlar silinir (users ve tenants tablolarında silmeyi engelleyen
-    trigger yoktur; trigger'lı tablolara (irsaliye, cari) bu testlerde yazılmaz).
+  * Test bitince açılan kayıtlar silinir. İş tablolarının (irsaliye, cari, olay) silmeyi
+    engelleyen trigger'ları vardır; `purge_tenant_domain_data` bunları sahip hesabıyla geçici
+    kapatıp temizler (uygulama hesabı bunu yapamaz).
   * SQL Server'a ulaşılamazsa testler başarısız sayılmaz, ATLANIR ve nedeni yazılır.
     Böylece veritabanı olmayan bir makinede de `pytest` anlamlı çalışır.
 """
@@ -28,7 +29,7 @@ from app.core.security import hash_password
 from app.main import create_app
 from app.models import Tenant, User
 from tests.db_guard import unsafe_test_database
-from tests.integration.sql_helpers import purge_audit_log
+from tests.integration.sql_helpers import purge_audit_log, purge_tenant_domain_data
 
 TEST_PASSWORD = "Test-Parola-123!"
 CODE_PATTERN = re.compile(r"\b(\d{6})\b")
@@ -144,6 +145,8 @@ def create_account(engine: Engine) -> Iterator[Callable[..., Account]]:
     if tenant_ids:
         with engine.begin() as connection:
             for tid in tenant_ids:
+                # İş tabloları (sefer, irsaliye, fatura, cari...) kullanıcılara bağlıdır: ilk onlar.
+                purge_tenant_domain_data(connection, tid)
                 # login_codes, users'a bağlıdır: önce o silinir.
                 purge_audit_log(connection, "tenant_id = :t", t=tid)
                 connection.execute(

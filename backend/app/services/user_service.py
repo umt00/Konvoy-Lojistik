@@ -23,12 +23,13 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.clock import utc_now_naive
 from app.core.config import Settings
 from app.core.context import RequestContext, Role
 from app.core.envelope import ErrorDetail
@@ -79,10 +80,6 @@ class _TokenIssue:
     retry_after_seconds: int
 
 
-def _utc_now_naive() -> datetime:
-    """Şimdi (UTC), saat dilimsiz. DATETIME2 saat dilimi tutmaz; UTC saklanır (ADR-13)."""
-    return datetime.now(UTC).replace(tzinfo=None)
-
 
 def _email_unavailable() -> AppError:
     detail = ErrorDetail(field="email", rule="unavailable")
@@ -118,7 +115,7 @@ class UserService:
     ) -> InviteOutcome:
         """Şirkete yeni çalışan ekler (pasif) ve davet e-postasını hazırlar."""
         self._require_manage(ctx)
-        now = _utc_now_naive()
+        now = utc_now_naive()
         with self._session.begin():
             user, mail = self.create_invitation(
                 tenant_id=ctx.tenant_id,
@@ -187,7 +184,7 @@ class UserService:
     def resend_invite(self, ctx: RequestContext, user_id: int) -> InviteOutcome:
         """Davet bekleyen kullanıcıya yeni bağlantı gönderir (eski bağlantı geçersiz olur)."""
         self._require_manage(ctx)
-        now = _utc_now_naive()
+        now = utc_now_naive()
         with self._session.begin():
             users = UserRepository(self._session, ctx.tenant_id)
             user = users.get(user_id)
@@ -211,7 +208,7 @@ class UserService:
     def set_user_active(self, ctx: RequestContext, user_id: int, active: bool) -> UserSummary:
         """Kullanıcıyı etkinleştirir ya da pasifleştirir (silmek yok: kayıtlar saklanır)."""
         self._require_manage(ctx)
-        now = _utc_now_naive()
+        now = utc_now_naive()
         with self._session.begin():
             users = UserRepository(self._session, ctx.tenant_id)
             user = users.get(user_id)
@@ -282,7 +279,7 @@ class UserService:
 
     def accept_invite(self, token: str, password: str) -> None:
         """Davet bağlantısıyla gelen kişi KENDİ parolasını belirler ve hesabı etkinleşir."""
-        now = _utc_now_naive()
+        now = utc_now_naive()
         with self._session.begin():
             row = self._load_link(token, PURPOSE_INVITE, now)
             users = UserRepository(self._session, row.tenant_id)
@@ -309,7 +306,7 @@ class UserService:
 
         Çağıran yanıt olarak HER ZAMAN aynı mesajı verir; hesabın var olup olmadığı sızmaz.
         """
-        now = _utc_now_naive()
+        now = utc_now_naive()
         with self._session.begin():
             record = LoginLookupRepository(self._session).get_by_email(email.strip().lower())
             if record is None or not (record.user.is_active and record.tenant_active):
@@ -334,7 +331,7 @@ class UserService:
 
     def reset_password(self, token: str, password: str) -> None:
         """Sıfırlama bağlantısıyla yeni parola belirler; bekleyen bağlantı ve kodlar iptal olur."""
-        now = _utc_now_naive()
+        now = utc_now_naive()
         with self._session.begin():
             row = self._load_link(token, PURPOSE_PASSWORD_RESET, now)
             users = UserRepository(self._session, row.tenant_id)
