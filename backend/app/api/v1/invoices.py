@@ -11,10 +11,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 
-from app.api.deps import InvoiceReadContext, InvoiceServiceDep
-from app.api.v1._common import READ_ERRORS, Page, PageSize, paged
-from app.core.envelope import Envelope
+from app.api.deps import InvoiceReadContext, InvoiceServiceDep, InvoiceWriteContext
+from app.api.v1._common import READ_ERRORS, WRITE_ERRORS, Page, PageSize, SearchText, paged
+from app.core.envelope import Envelope, ok
+from app.core.middleware import request_id_of
+from app.repositories.invoice_repository import InvoiceFilter
 from app.schemas.invoice import (
+    InvoiceCreate,
+    InvoiceDetail,
+    InvoiceStatus,
+    InvoiceSummary,
     ReadyItem,
 )
 
@@ -54,3 +60,63 @@ def ready_items(
         page_size=page_size,
     )
     return paged(items, request, page=page, page_size=page_size, total=total)
+
+
+@router.get(
+    "",
+    response_model=Envelope[list[InvoiceSummary]],
+    summary="Faturaları listele",
+    responses=READ_ERRORS,
+)
+def list_invoices(
+    request: Request,
+    ctx: InvoiceReadContext,
+    service: InvoiceServiceDep,
+    status: Annotated[InvoiceStatus | None, Query(description="Fatura durumu.")] = None,
+    customer_id: Annotated[int | None, Query(ge=1)] = None,
+    from_date: Annotated[date | None, Query(alias="from", description="Fatura tarihi >=")] = None,
+    to_date: Annotated[date | None, Query(alias="to", description="Fatura tarihi <=")] = None,
+    q: SearchText = None,
+    page: Page = 1,
+    page_size: PageSize = 50,
+) -> Envelope[list[InvoiceSummary]]:
+    """En yeni fatura en üstte. `q`: iç fatura no, resmî (dış) fatura no ya da müşteri adı."""
+    criteria = InvoiceFilter(
+        status=status, customer_id=customer_id, date_from=from_date, date_to=to_date, q=q
+    )
+    items, total = service.search(ctx, criteria, page=page, page_size=page_size)
+    return paged(items, request, page=page, page_size=page_size, total=total)
+
+
+@router.post(
+    "",
+    status_code=201,
+    response_model=Envelope[InvoiceDetail],
+    summary="Taslak fatura oluştur",
+    responses=WRITE_ERRORS,
+)
+def create_invoice(
+    body: InvoiceCreate, request: Request, ctx: InvoiceWriteContext, service: InvoiceServiceDep
+) -> Envelope[InvoiceDetail]:
+    """Seçilen irsaliyelerden TEK müşteriye taslak fatura. Kalemler fiyat ve miktarla DONDURULUR
+    (BR-INV-03); oranlar şirket varsayılanından, tevkifat müşteriye göre belirlenir (BR-INV-04).
+
+    - `409 NOTE_ALREADY_INVOICED`: bir irsaliye başka bir (taslak ya da düzenlenmiş) faturada.
+    - `422 CUSTOMER_MISMATCH`: irsaliyeler farklı müşterilere ait.
+    - `422 VALIDATION_ERROR`: uygun olmayan irsaliye ya da eksik fiyat; HEPSİ `details[]` içinde.
+    - Toplam sıfır ya da altındaysa `422` (D14). Taslak irsaliyeleri tutar; bırakmak için iptal
+      edin.
+    """
+    return ok(service.create_draft(ctx, body), request_id_of(request))
+
+
+@router.get(
+    "/{invoice_id}",
+    response_model=Envelope[InvoiceDetail],
+    summary="Fatura detayı (kalemlerle)",
+    responses=READ_ERRORS,
+)
+def get_invoice(
+    invoice_id: int, request: Request, ctx: InvoiceReadContext, service: InvoiceServiceDep
+) -> Envelope[InvoiceDetail]:
+    return ok(service.get(ctx, invoice_id), request_id_of(request))
