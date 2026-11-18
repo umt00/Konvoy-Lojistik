@@ -130,3 +130,17 @@ class InvoiceDetail(InvoiceSummary):
     cancel_reason: str | None
     created_at: datetime
     items: list[InvoiceItemOut]
+
+
+class InvoiceCancelRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=500, description="İptal gerekçesi (zorunlu).")
+
+
+class ExternalNumberRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    external_invoice_number: str = Field(
+        min_length=1, max_length=30, description="Muhasebe programındaki resmî fatura no / ETTN."
+    )

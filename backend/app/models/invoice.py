@@ -20,6 +20,8 @@ INVOICE_STATUSES = ("DRAFT", "ISSUED", "CANCELLED")
 
 class Invoice(TenantOwned, Base):
     __tablename__ = "invoices"
+    # OQ-14: tabloda AFTER trigger var (014); ORM INSERT/UPDATE `OUTPUT` kullanmamalı.
+    __table_args__ = ({"implicit_returning": False},)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     customer_id: Mapped[int] = mapped_column(BigInteger, nullable=False)

@@ -1,4 +1,4 @@
-"""Faturalama servisi (P4): hazır liste, taslak oluşturma ve okuma. (Düzenleme/iptal sonraki adım.)
+"""Faturalama servisi (P4): hazır liste, taslak, düzenleme, iptal ve resmî numara; okuma.
 
 Hesap kuralı burada tekrarlanmaz: kalem ve toplamlar `pricing` saf fonksiyonlarındadır.
 
@@ -16,7 +16,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.core.clock import istanbul_day_end_utc
+from app.core.clock import istanbul_day_end_utc, utc_now_naive
 from app.core.context import RequestContext
 from app.core.db_errors import translate_db_errors
 from app.core.envelope import ErrorDetail
@@ -50,8 +50,10 @@ from app.services.audit_service import (
     AuditService,
     created,
     detail,
+    diff,
 )
 from app.services.guards import not_found, require
+from app.services.ledger_service import LedgerService
 from app.services.master_refs import MasterDataRefs
 from app.services.numbering import NumberingService
 from app.services.pricing import (
@@ -162,11 +164,18 @@ def _detail(row: InvoiceRow, items: list[InvoiceItemRow]) -> InvoiceDetail:
     )
 
 
+def _bad_state(message: str, rule: str) -> AppError:
+    return AppError(
+        ErrorCode.INVALID_STATE_TRANSITION, message, [ErrorDetail(field="status", rule=rule)]
+    )
+
+
 class InvoiceService:
     def __init__(self, session: Session) -> None:
         self._session = session
         self._audit = AuditService(session)
         self._numbers = NumberingService(session)
+        self._ledger = LedgerService(session)
 
     def ready_items(
         self,
@@ -404,3 +413,204 @@ class InvoiceService:
                 },
             )
             return self._detail(repo, invoice.id)
+
+    # ------------------------------------------------------------------------------- düzenle
+
+    def issue(self, ctx: RequestContext, invoice_id: int) -> InvoiceDetail:
+        """BR-INV-06: taslağı DÜZENLER. Tek transaction: toplamları kalemlerden yeniden hesapla
+        (idempotent), durum `ISSUED`, seferler `INVOICED`, müşteriye `INVOICE` BORCU.
+
+        Kilit sırası: fatura -> sefer (artan id). İkinci bir düzenleme isteği (çift tık) fatura
+        kilidinde bekler, sonra `INVALID_STATE_TRANSITION` alır: borç ASLA iki kez yazılmaz.
+        """
+        require(ctx, Permission.INVOICE_WRITE)
+        tenant_id = ctx.tenant_id
+        with translate_db_errors(), self._session.begin():
+            repo = InvoiceRepository(self._session, tenant_id)
+            invoice = repo.get_for_update(invoice_id)
+            if invoice is None:
+                raise not_found("Fatura")
+            if invoice.status != "DRAFT":
+                raise _bad_state(
+                    f"Yalnızca taslak fatura düzenlenebilir; bu fatura {invoice.status}.",
+                    "BR-INV-06",
+                )
+            items = repo.items(invoice.id, only_active=True)
+            if not items:
+                raise AppError(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Faturada kalem yok.",
+                    [ErrorDetail(field="items", rule="required")],
+                )
+
+            jobs = self._lock_jobs(tenant_id, {item.job_id for item in items})
+            stale = [
+                ErrorDetail(field=f"job_ids[{job.id}]", rule="not_ready")
+                for job in jobs
+                if job.execution_status != "DELIVERED" or job.invoicing_status != "UNBILLED"
+            ]
+            if stale:
+                raise AppError(
+                    ErrorCode.INVALID_STATE_TRANSITION,
+                    "Bazı seferler artık faturalanabilir durumda değil.",
+                    stale,
+                )
+
+            totals = compute_totals(
+                [item.line_total for item in items], invoice.vat_rate, invoice.withholding_rate
+            )
+            if totals.payable_total <= 0:  # D14
+                raise AppError(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Fatura tutarı sıfırdan büyük olmalı.",
+                    [ErrorDetail(field="payable_total", rule="D14")],
+                )
+
+            now = utc_now_naive()
+            invoice.subtotal = totals.subtotal
+            invoice.vat_amount = totals.vat_amount
+            invoice.withholding_amount = totals.withholding_amount
+            invoice.grand_total = totals.grand_total
+            invoice.payable_total = totals.payable_total
+            invoice.status = "ISSUED"
+            invoice.issued_at = now
+            self._session.flush()
+            for job in jobs:
+                job.invoicing_status = "INVOICED"
+                job.updated_at = now
+            self._session.flush()
+            debit = self._ledger.post_invoice_debit(ctx, invoice)
+
+            self._audit.record(
+                tenant_id=tenant_id,
+                actor=AuditActor.of(ctx),
+                action=AuditAction.INVOICE_ISSUED,
+                entity_type=AuditEntity.INVOICE,
+                entity_id=invoice.id,
+                changes={
+                    **diff({"status": "DRAFT"}, {"status": "ISSUED"}),
+                    **detail(
+                        invoice_number=invoice.invoice_number,
+                        payable_total=totals.payable_total,
+                        job_numbers=", ".join(job.job_number for job in jobs),
+                        ledger_entry_id=debit.id,
+                    ),
+                },
+            )
+            return self._detail(repo, invoice.id)
+
+    # ------------------------------------------------------------------------------- iptal
+
+    def cancel(self, ctx: RequestContext, invoice_id: int, reason: str) -> InvoiceDetail:
+        """BR-INV-07/08. TASLAK: kalemler serbest kalır, cari etkisi yok. DÜZENLENMİŞ: kalemler
+        serbest, seferler `UNBILLED`, cariye `REVERSAL` ALACAK. İrsaliye ve sefer iptal EDİLMEZ."""
+        require(ctx, Permission.INVOICE_WRITE)
+        reason_text = reason.strip()
+        if not reason_text:
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR,
+                "İptal gerekçesi yazılmalı.",
+                [ErrorDetail(field="reason", rule="required")],
+            )
+        tenant_id = ctx.tenant_id
+        with translate_db_errors(), self._session.begin():
+            repo = InvoiceRepository(self._session, tenant_id)
+            invoice = repo.get_for_update(invoice_id)
+            if invoice is None:
+                raise not_found("Fatura")
+            if invoice.status == "CANCELLED":
+                raise _bad_state("Bu fatura zaten iptal edilmiş.", "BR-INV-07")
+
+            was_issued = invoice.status == "ISSUED"
+            items = repo.items(invoice.id, only_active=True)
+            now = utc_now_naive()
+            reversal_id: int | None = None
+            job_numbers: list[str] = []
+            if was_issued:
+                jobs = self._lock_jobs(tenant_id, {item.job_id for item in items})
+                for job in jobs:
+                    if job.invoicing_status == "INVOICED":
+                        job.invoicing_status = "UNBILLED"
+                        job.updated_at = now
+                    job_numbers.append(job.job_number)
+                self._session.flush()
+                reversal_id = self._ledger.post_invoice_reversal(ctx, invoice).id
+            for item in items:
+                item.is_active = False  # silinmez: geçmiş görünür, irsaliye yeniden faturalanabilir
+            self._session.flush()
+            invoice.status = "CANCELLED"
+            invoice.cancelled_at = now
+            invoice.cancel_reason = reason_text
+            self._session.flush()
+
+            self._audit.record(
+                tenant_id=tenant_id,
+                actor=AuditActor.of(ctx),
+                action=AuditAction.INVOICE_CANCELLED,
+                entity_type=AuditEntity.INVOICE,
+                entity_id=invoice.id,
+                changes={
+                    **diff(
+                        {"status": "ISSUED" if was_issued else "DRAFT"}, {"status": "CANCELLED"}
+                    ),
+                    **detail(
+                        invoice_number=invoice.invoice_number,
+                        reason=reason_text,
+                        reversal_entry_id=reversal_id,
+                        job_numbers=", ".join(job_numbers) or None,
+                    ),
+                },
+            )
+            return self._detail(repo, invoice.id)
+
+    # ------------------------------------------------------------------------- resmî numara
+
+    def set_external_number(
+        self, ctx: RequestContext, invoice_id: int, number: str
+    ) -> InvoiceDetail:
+        """BR-INV-09: yalnızca DÜZENLENMİŞ faturada, tek alan, denetim izli."""
+        require(ctx, Permission.INVOICE_WRITE)
+        value = number.strip()
+        if not value:
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR,
+                "Resmî fatura numarası boş olamaz.",
+                [ErrorDetail(field="external_invoice_number", rule="required")],
+            )
+        with translate_db_errors(), self._session.begin():
+            repo = InvoiceRepository(self._session, ctx.tenant_id)
+            invoice = repo.get_for_update(invoice_id)
+            if invoice is None:
+                raise not_found("Fatura")
+            if invoice.status != "ISSUED":
+                raise _bad_state(
+                    "Resmî fatura numarası yalnızca düzenlenmiş faturaya girilir; "
+                    f"bu fatura {invoice.status}.",
+                    "BR-INV-09",
+                )
+            before = invoice.external_invoice_number
+            if before != value:
+                invoice.external_invoice_number = value
+                self._session.flush()
+                self._audit.record(
+                    tenant_id=ctx.tenant_id,
+                    actor=AuditActor.of(ctx),
+                    action=AuditAction.INVOICE_EXTERNAL_NUMBER_SET,
+                    entity_type=AuditEntity.INVOICE,
+                    entity_id=invoice.id,
+                    changes=diff(
+                        {"external_invoice_number": before}, {"external_invoice_number": value}
+                    ),
+                )
+            return self._detail(repo, invoice.id)
+
+    def _lock_jobs(self, tenant_id: int, job_ids: set[int]) -> list[TransportJob]:
+        """Seferleri ARTAN id sırasıyla kilitler (taslak ve toplu fiyatla aynı sıra)."""
+        repo = TransportJobRepository(self._session, tenant_id)
+        locked: list[TransportJob] = []
+        for job_id in sorted(job_ids):
+            job = repo.get_for_update(job_id)
+            if job is None:  # kalemin FK'si var: olmamalı
+                raise AppError(ErrorCode.INTERNAL_ERROR, "Beklenmeyen bir hata oluştu.")
+            locked.append(job)
+        return locked

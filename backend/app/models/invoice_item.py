@@ -18,6 +18,8 @@ from app.models.base import DATETIME2_0, Base, TenantOwned
 
 class InvoiceItem(TenantOwned, Base):
     __tablename__ = "invoice_items"
+    # OQ-14: tabloda AFTER trigger var (014); ORM INSERT/UPDATE `OUTPUT` kullanmamalı.
+    __table_args__ = ({"implicit_returning": False},)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     invoice_id: Mapped[int] = mapped_column(BigInteger, nullable=False)

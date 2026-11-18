@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select, true
 
 from app.models.invoice import Invoice
 from app.models.invoice_item import InvoiceItem
@@ -110,6 +110,15 @@ class InvoiceRepository(TenantRepository[Invoice]):
             )
         rows, total = self._paginate_rows(stmt, Invoice.id.desc(), page=page, page_size=page_size)
         return [InvoiceRow(*row) for row in rows], total
+
+    def items(self, invoice_id: int, *, only_active: bool = True) -> list[InvoiceItem]:
+        """Faturanın kalem NESNELERİ (güncellenebilir). `only_active`: serbest bırakılmamışlar."""
+        stmt = self._session.query(InvoiceItem).filter(
+            InvoiceItem.tenant_id == self._tenant_id, InvoiceItem.invoice_id == invoice_id
+        )
+        if only_active:
+            stmt = stmt.filter(InvoiceItem.is_active == true())
+        return list(stmt.order_by(InvoiceItem.id))
 
     def items_for(self, invoice_id: int) -> list[InvoiceItemRow]:
         stmt = (

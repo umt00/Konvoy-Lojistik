@@ -17,6 +17,8 @@ from app.core.envelope import Envelope, ok
 from app.core.middleware import request_id_of
 from app.repositories.invoice_repository import InvoiceFilter
 from app.schemas.invoice import (
+    ExternalNumberRequest,
+    InvoiceCancelRequest,
     InvoiceCreate,
     InvoiceDetail,
     InvoiceStatus,
@@ -120,3 +122,59 @@ def get_invoice(
     invoice_id: int, request: Request, ctx: InvoiceReadContext, service: InvoiceServiceDep
 ) -> Envelope[InvoiceDetail]:
     return ok(service.get(ctx, invoice_id), request_id_of(request))
+
+
+@router.post(
+    "/{invoice_id}/issue",
+    response_model=Envelope[InvoiceDetail],
+    summary="Faturayı düzenle (cariye borç yazar)",
+    responses=WRITE_ERRORS,
+)
+def issue_invoice(
+    invoice_id: int, request: Request, ctx: InvoiceWriteContext, service: InvoiceServiceDep
+) -> Envelope[InvoiceDetail]:
+    """Taslağı `ISSUED` yapar: toplamlar kalemlerden yeniden hesaplanır, seferler `INVOICED` olur,
+    müşteriye `payable_total` kadar `INVOICE` **borcu** yazılır. Hepsi TEK transaction (BR-INV-06).
+    Taslak dışındaki fatura (çift tık dahil) `409` alır; borç iki kez yazılmaz."""
+    return ok(service.issue(ctx, invoice_id), request_id_of(request))
+
+
+@router.post(
+    "/{invoice_id}/cancel",
+    response_model=Envelope[InvoiceDetail],
+    summary="Faturayı iptal et",
+    responses=WRITE_ERRORS,
+)
+def cancel_invoice(
+    invoice_id: int,
+    body: InvoiceCancelRequest,
+    request: Request,
+    ctx: InvoiceWriteContext,
+    service: InvoiceServiceDep,
+) -> Envelope[InvoiceDetail]:
+    """Gerekçe zorunlu. **Taslak**: kalemler serbest kalır, cari etkisi yok. **Düzenlenmiş**:
+    kalemler serbest (silinmez), seferler `UNBILLED`'a döner, cariye iptal günü tarihli `REVERSAL`
+    **alacağı** yazılır (BR-INV-07). İrsaliye ve sefer iptal edilmez (BR-INV-08); aynı irsaliye yeni
+    faturaya girebilir."""
+    return ok(service.cancel(ctx, invoice_id, body.reason), request_id_of(request))
+
+
+@router.patch(
+    "/{invoice_id}/external-number",
+    response_model=Envelope[InvoiceDetail],
+    summary="Resmî fatura numarasını gir",
+    responses=WRITE_ERRORS,
+)
+def set_external_number(
+    invoice_id: int,
+    body: ExternalNumberRequest,
+    request: Request,
+    ctx: InvoiceWriteContext,
+    service: InvoiceServiceDep,
+) -> Envelope[InvoiceDetail]:
+    """Muhasebe programında kesilen resmî e-Fatura/e-Arşiv numarası (BR-INV-09). Yalnızca
+    `ISSUED` faturada; değişiklik denetim izlidir."""
+    return ok(
+        service.set_external_number(ctx, invoice_id, body.external_invoice_number),
+        request_id_of(request),
+    )
