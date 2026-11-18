@@ -14,6 +14,7 @@ from app.api.v1 import (
     audit,
     auth,
     drivers,
+    invoices,
     note_series,
     parties,
     tenant,
@@ -35,3 +36,4 @@ api_v1_router.include_router(note_series.router)
 api_v1_router.include_router(tenant.router)
 api_v1_router.include_router(transport_jobs.router)
 api_v1_router.include_router(transport_notes.router)
+api_v1_router.include_router(invoices.router)

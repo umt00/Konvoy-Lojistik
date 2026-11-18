@@ -10,7 +10,7 @@ bu yüzden iş tarihi ASLA `datetime.now(UTC).date()` ile üretilmez, `today_ist
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 BUSINESS_TZ = ZoneInfo("Europe/Istanbul")
@@ -27,3 +27,13 @@ def today_istanbul(now: datetime | None = None) -> date:
     if moment.tzinfo is None:
         raise ValueError("today_istanbul: 'now' saat dilimli (tz-aware) olmalı")
     return moment.astimezone(BUSINESS_TZ).date()
+
+
+def istanbul_day_end_utc(day: date) -> datetime:
+    """`day` (İstanbul yerel günü) BİTTİĞİ anın UTC karşılığı (hariç sınır), saat dilimsiz.
+
+    "Teslim tarihi <= 10 Kasım" filtresi `delivered_at < istanbul_day_end_utc(10 Kasım)` olarak
+    yazılır: `delivered_at` UTC saklanır, gün sınırı ise İstanbul'dadır (ADR-13).
+    """
+    next_midnight = datetime.combine(day + timedelta(days=1), time.min, tzinfo=BUSINESS_TZ)
+    return next_midnight.astimezone(UTC).replace(tzinfo=None)

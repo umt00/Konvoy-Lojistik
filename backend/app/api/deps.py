@@ -27,6 +27,7 @@ from app.core.permissions import Permission, permissions_of
 from app.services.audit_query_service import AuditQueryService
 from app.services.auth_service import AuthService
 from app.services.driver_service import DriverService
+from app.services.invoice_service import InvoiceService
 from app.services.note_series_service import NoteSeriesService
 from app.services.note_service import NoteService
 from app.services.party_service import PartyService
@@ -137,6 +138,11 @@ def get_note_service(session: SessionDep) -> NoteService:
     return NoteService(session)
 
 
+def get_invoice_service(session: SessionDep) -> InvoiceService:
+    return InvoiceService(session)
+
+
+InvoiceServiceDep = Annotated[InvoiceService, Depends(get_invoice_service)]
 PartyServiceDep = Annotated[PartyService, Depends(get_party_service)]
 NoteServiceDep = Annotated[NoteService, Depends(get_note_service)]
 TransportServiceDep = Annotated[TransportService, Depends(get_transport_service)]
@@ -156,6 +162,10 @@ TransportReadContext = Annotated[
 ]
 TransportManageContext = Annotated[
     RequestContext, Depends(require_permission(Permission.TRANSPORT_MANAGE))
+]
+InvoiceReadContext = Annotated[RequestContext, Depends(require_permission(Permission.INVOICE_READ))]
+InvoiceWriteContext = Annotated[
+    RequestContext, Depends(require_permission(Permission.INVOICE_WRITE))
 ]
 NoteReadContext = TransportReadContext
 NotePrintContext = Annotated[RequestContext, Depends(require_permission(Permission.NOTE_PRINT))]
