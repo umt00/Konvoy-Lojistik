@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from sqlalchemy import or_, true
+from sqlalchemy import or_, select, true
 
 from app.models.party import Party
 from app.repositories.base import TenantRepository, like_contains
@@ -19,6 +19,17 @@ class PartyRepository(TenantRepository[Party]):
         return self._session.execute(
             self._select().where(Party.id == party_id)
         ).scalar_one_or_none()
+
+    def get_for_update(self, party_id: int) -> Party | None:
+        """Firma satırını KİLİTLER (`UPDLOCK, ROWLOCK`): aynı müşteriye aynı anda açılış bakiyesi
+        giren iki istek sıraya girer (D9: "tek aktif OPENING" filtreli UNIQUE ile yazılamaz)."""
+        stmt = (
+            select(Party)
+            .where(Party.tenant_id == self._tenant_id, Party.id == party_id)
+            .with_hint(Party, "WITH (UPDLOCK, ROWLOCK)", "mssql")
+            .execution_options(populate_existing=True)
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
 
     def add(self, party: Party) -> Party:
         party.tenant_id = self._tenant_id
