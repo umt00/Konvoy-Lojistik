@@ -17,8 +17,12 @@ BUSINESS_TZ = ZoneInfo("Europe/Istanbul")
 
 
 def utc_now_naive() -> datetime:
-    """Şimdi (UTC), saat dilimsiz. DATETIME2 saat dilimi tutmaz; UTC saklanır."""
-    return datetime.now(UTC).replace(tzinfo=None)
+    """Şimdi (UTC), saat dilimsiz, SANİYE hassasiyetinde (DATETIME2 saat dilimi tutmaz).
+
+    Zaman damgası kolonları `DATETIME2(0)`'dır (saniye). Mikrosaniyeli değer yazılırsa DB onu
+    YUVARLAR; yazma yanıtı (`06:05:40.909714`) ile sonraki okuma (`06:05:41`) ayrışır. Bu yüzden
+    değer baştan saniyeye KESİLİR: bellekte tuttuğumuz ile DB'ye yazdığımız aynıdır."""
+    return datetime.now(UTC).replace(tzinfo=None, microsecond=0)
 
 
 def today_istanbul(now: datetime | None = None) -> date:
