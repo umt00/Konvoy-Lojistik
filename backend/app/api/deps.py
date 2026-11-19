@@ -184,9 +184,7 @@ InvoiceWriteContext = Annotated[
     RequestContext, Depends(require_permission(Permission.INVOICE_WRITE))
 ]
 LedgerReadContext = Annotated[RequestContext, Depends(require_permission(Permission.LEDGER_READ))]
-LedgerWriteContext = Annotated[
-    RequestContext, Depends(require_permission(Permission.LEDGER_WRITE))
-]
+LedgerWriteContext = Annotated[RequestContext, Depends(require_permission(Permission.LEDGER_WRITE))]
 LedgerOpeningContext = Annotated[
     RequestContext, Depends(require_permission(Permission.LEDGER_OPENING))
 ]
