@@ -14,6 +14,7 @@ from app.api.v1 import (
     audit,
     auth,
     drivers,
+    expenses,
     invoices,
     ledger,
     note_series,
@@ -41,3 +42,4 @@ api_v1_router.include_router(transport_jobs.router)
 api_v1_router.include_router(transport_notes.router)
 api_v1_router.include_router(invoices.router)
 api_v1_router.include_router(ledger.router)
+api_v1_router.include_router(expenses.router)

@@ -27,6 +27,7 @@ from app.core.permissions import Permission, permissions_of
 from app.services.audit_query_service import AuditQueryService
 from app.services.auth_service import AuthService
 from app.services.driver_service import DriverService
+from app.services.expense_service import ExpenseService
 from app.services.invoice_service import InvoiceService
 from app.services.ledger_service import LedgerService
 from app.services.note_series_service import NoteSeriesService
@@ -139,6 +140,13 @@ def get_note_service(session: SessionDep) -> NoteService:
     return NoteService(session)
 
 
+def get_expense_service(session: SessionDep) -> ExpenseService:
+    return ExpenseService(session)
+
+
+ExpenseServiceDep = Annotated[ExpenseService, Depends(get_expense_service)]
+
+
 def get_invoice_service(session: SessionDep) -> InvoiceService:
     return InvoiceService(session)
 
@@ -181,6 +189,10 @@ LedgerWriteContext = Annotated[
 ]
 LedgerOpeningContext = Annotated[
     RequestContext, Depends(require_permission(Permission.LEDGER_OPENING))
+]
+ExpenseReadContext = Annotated[RequestContext, Depends(require_permission(Permission.EXPENSE_READ))]
+ExpenseWriteContext = Annotated[
+    RequestContext, Depends(require_permission(Permission.EXPENSE_WRITE))
 ]
 NoteReadContext = TransportReadContext
 NotePrintContext = Annotated[RequestContext, Depends(require_permission(Permission.NOTE_PRINT))]
