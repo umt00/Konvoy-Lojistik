@@ -5,7 +5,7 @@ KVKK: `q` araması TC kimlik numarasında YAPILMAZ (maskeli gösterilen veri ara
 
 from __future__ import annotations
 
-from sqlalchemy import or_
+from sqlalchemy import or_, select, true
 
 from app.models.driver import Driver
 from app.repositories.base import TenantRepository, like_contains
@@ -40,3 +40,13 @@ class DriverRepository(TenantRepository[Driver]):
         if is_active is not None:
             stmt = stmt.where(Driver.is_active == is_active)
         return self._paginate(stmt, Driver.full_name, Driver.id, page=page, page_size=page_size)
+
+    def list_for_matching(self, *, limit: int = 5000) -> list[tuple[int, str]]:
+        """Aktif şoförler: (id, ad). AI eşleştirmesi için hafif liste (TC kimlik ASLA seçilmez)."""
+        rows = self._session.execute(
+            select(Driver.id, Driver.full_name)
+            .where(Driver.tenant_id == self._tenant_id, Driver.is_active == true())
+            .order_by(Driver.id)
+            .limit(limit)
+        ).all()
+        return [(int(r[0]), str(r[1])) for r in rows]

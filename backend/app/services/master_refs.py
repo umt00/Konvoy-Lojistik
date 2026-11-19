@@ -89,6 +89,18 @@ class MasterDataRefs:
     def load_party(self, party_id: int) -> Party | None:
         return self._parties.get(party_id)
 
+    def matching_cards(
+        self,
+    ) -> tuple[
+        list[tuple[int, str, bool, bool, bool]], list[tuple[int, str]], list[tuple[int, str]]
+    ]:
+        """AI eşleştirmesi için aktif firma/araç/şoför adları (yalnız id ve ad; TC kimlik YOK)."""
+        return (
+            self._parties.list_for_matching(),
+            self._vehicles.list_for_matching(),
+            self._drivers.list_for_matching(),
+        )
+
     def load_party_for_update(self, party_id: int) -> Party | None:
         """Firma satırını kilitleyerek yükler (D9: açılış bakiyesi yarışı)."""
         return self._parties.get_for_update(party_id)

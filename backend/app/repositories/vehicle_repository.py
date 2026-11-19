@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import or_
+from sqlalchemy import or_, select, true
 
 from app.models.vehicle import Vehicle
 from app.repositories.base import TenantRepository, like_contains
@@ -39,3 +39,13 @@ class VehicleRepository(TenantRepository[Vehicle]):
         return self._paginate(
             stmt, Vehicle.plate_number, Vehicle.id, page=page, page_size=page_size
         )
+
+    def list_for_matching(self, *, limit: int = 5000) -> list[tuple[int, str]]:
+        """Aktif araçlar: (id, plaka). AI eşleştirmesi için hafif liste."""
+        rows = self._session.execute(
+            select(Vehicle.id, Vehicle.plate_number)
+            .where(Vehicle.tenant_id == self._tenant_id, Vehicle.is_active == true())
+            .order_by(Vehicle.id)
+            .limit(limit)
+        ).all()
+        return [(int(r[0]), str(r[1])) for r in rows]
