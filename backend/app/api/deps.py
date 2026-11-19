@@ -28,6 +28,7 @@ from app.core.permissions import Permission, permissions_of
 from app.services.ai_service import AiService
 from app.services.audit_query_service import AuditQueryService
 from app.services.auth_service import AuthService
+from app.services.dashboard_service import DashboardService
 from app.services.driver_service import DriverService
 from app.services.expense_service import ExpenseService
 from app.services.invoice_service import InvoiceService
@@ -140,6 +141,13 @@ def get_transport_service(session: SessionDep) -> TransportService:
 
 def get_note_service(session: SessionDep) -> NoteService:
     return NoteService(session)
+
+
+def get_dashboard_service(session: SessionDep) -> DashboardService:
+    return DashboardService(session)
+
+
+DashboardServiceDep = Annotated[DashboardService, Depends(get_dashboard_service)]
 
 
 def get_ai_service(session: SessionDep, settings: SettingsDep) -> AiService:

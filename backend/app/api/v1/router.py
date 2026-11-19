@@ -14,6 +14,7 @@ from app.api.v1 import (
     ai,
     audit,
     auth,
+    dashboard,
     drivers,
     expenses,
     invoices,
@@ -45,3 +46,4 @@ api_v1_router.include_router(invoices.router)
 api_v1_router.include_router(ledger.router)
 api_v1_router.include_router(expenses.router)
 api_v1_router.include_router(ai.router)
+api_v1_router.include_router(dashboard.router)
