@@ -89,6 +89,10 @@ class MasterDataRefs:
     def load_party(self, party_id: int) -> Party | None:
         return self._parties.get(party_id)
 
+    def load_party_for_update(self, party_id: int) -> Party | None:
+        """Firma satırını kilitleyerek yükler (D9: açılış bakiyesi yarışı)."""
+        return self._parties.get_for_update(party_id)
+
     def load_vehicle(self, vehicle_id: int) -> Vehicle | None:
         return self._vehicles.get(vehicle_id)
 

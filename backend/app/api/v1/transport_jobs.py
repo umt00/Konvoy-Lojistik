@@ -14,6 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Header, Query, Request, Response
 
 from app.api.deps import (
+    InvoiceWriteContext,
     NoteServiceDep,
     TransportManageContext,
     TransportReadContext,
@@ -24,6 +25,7 @@ from app.api.v1._common import READ_ERRORS, WRITE_ERRORS, Page, PageSize, Search
 from app.core.envelope import Envelope, ok
 from app.core.middleware import request_id_of
 from app.repositories.transport_job_repository import JobFilter
+from app.schemas.invoice import BulkPricingItem, BulkPricingResult
 from app.schemas.transport import ExecutionStatus, InvoicingStatus, JobCreate, JobOut, JobUpdate
 from app.schemas.transport_note import (
     CancelJobRequest,
@@ -77,6 +79,26 @@ def create_job(
 ) -> Envelope[JobOut]:
     """Boş gövdeyle de oluşturulabilir (taslak eksik olabilir). Sefer numarasını sistem verir."""
     return ok(service.create_draft(ctx, body), request_id_of(request))
+
+
+@router.post(
+    "/bulk-pricing",
+    response_model=Envelope[list[BulkPricingResult]],
+    summary="Toplu fiyat girişi",
+    responses=WRITE_ERRORS,
+)
+def bulk_pricing(
+    items: Annotated[list[BulkPricingItem], Body(min_length=1, max_length=200)],
+    request: Request,
+    ctx: InvoiceWriteContext,
+    service: TransportServiceDep,
+) -> Envelope[list[BulkPricingResult]]:
+    """Yalnız fiyat alanları (`price_type`, `unit_price`, `billable_quantity`); hepsi TEK
+    transaction ve **hepsi ya da hiçbiri**. Her satır `row_version` taşır; bayatsa `409
+    CONCURRENT_MODIFICATION` ve hiçbir sefer değişmez. Faturalanmış/iptal edilmiş sefer: `409
+    INVALID_STATE_TRANSITION`. Bilinmeyen ya da yinelenen `job_id`: `422`. Değişmeyen satırda yazma
+    ve audit yoktur (`changed=false`)."""
+    return ok(service.bulk_pricing(ctx, items), request_id_of(request))
 
 
 @router.get(

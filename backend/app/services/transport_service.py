@@ -34,6 +34,7 @@ from app.core.permissions import Permission
 from app.models.transport_job import TransportJob
 from app.repositories.transport_job_repository import JobFilter, JobRow, TransportJobRepository
 from app.repositories.transport_note_repository import TransportNoteRepository
+from app.schemas.invoice import BulkPricingItem, BulkPricingResult
 from app.schemas.transport import JobCreate, JobOut, JobUpdate
 from app.services.audit_service import (
     AuditAction,
@@ -170,6 +171,7 @@ def _locked_error(fields: list[str], reason: str) -> AppError:
     )
 
 
+_PRICING_FIELDS = ("price_type", "unit_price", "billable_quantity")
 DELIVERY_CLOCK_SKEW = timedelta(minutes=5)  # istemci saati hafif ileri olabilir
 
 
@@ -346,6 +348,96 @@ class TransportService:
                 },
             )
             return self._view(repo, job.id)
+
+    # ------------------------------------------------------------------------------- P4: fiyat
+
+    def bulk_pricing(
+        self, ctx: RequestContext, items: list[BulkPricingItem]
+    ) -> list[BulkPricingResult]:
+        """Toplu fiyat girişi (ay sonu). YALNIZCA fiyat alanları yazılır, hepsi TEK transaction.
+
+        D-3: HEPSİ ya da HİÇBİRİ. Tek bir satır reddedilirse hiçbir sefer değişmez; kısmi başarı,
+        kullanıcıya "kaydedildi" izlenimi verirdi. Hata önceliği: bilinmeyen/yinelenen sefer (422)
+        > durum (409 INVALID_STATE_TRANSITION) > bayat sürüm (409 CONCURRENT_MODIFICATION);
+        aynı kategorideki TÜM satırlar `details[]` içinde döner.
+        Seferler artan `id` sırasıyla kilitlenir: ters sıralı iki paralel istek deadlock'a giremez.
+        """
+        require(ctx, Permission.INVOICE_WRITE)
+        duplicates = [
+            ErrorDetail(field=f"items[{i}].job_id", rule="duplicate")
+            for i, item in enumerate(items)
+            if item.job_id in {x.job_id for x in items[:i]}
+        ]
+        if duplicates:
+            raise AppError(
+                ErrorCode.VALIDATION_ERROR, "Aynı sefer birden çok kez gönderilmiş.", duplicates
+            )
+        with translate_db_errors(), _conflict_on_stale(), self._session.begin():
+            repo = TransportJobRepository(self._session, ctx.tenant_id)
+            jobs: dict[int, TransportJob] = {}
+            missing: list[ErrorDetail] = []
+            blocked: list[ErrorDetail] = []
+            stale: list[ErrorDetail] = []
+            for index, item in sorted(enumerate(items), key=lambda pair: pair[1].job_id):
+                job = repo.get_for_update(item.job_id)
+                if job is None:
+                    missing.append(ErrorDetail(field=f"items[{index}].job_id", rule="not_found"))
+                    continue
+                jobs[index] = job
+                if job.invoicing_status == "INVOICED" or job.execution_status == "CANCELLED":
+                    blocked.append(ErrorDetail(field=f"items[{index}].job_id", rule="BR-JOB-03"))
+                elif bytes.fromhex(item.row_version) != bytes(job.row_version):
+                    stale.append(ErrorDetail(field=f"items[{index}].row_version", rule="stale"))
+            if missing:
+                raise AppError(ErrorCode.VALIDATION_ERROR, "Bazı seferler bulunamadı.", missing)
+            if blocked:
+                raise AppError(
+                    ErrorCode.INVALID_STATE_TRANSITION,
+                    "Faturalanmış ya da iptal edilmiş sefere fiyat girilemez.",
+                    blocked,
+                )
+            if stale:
+                raise AppError(
+                    ErrorCode.CONCURRENT_MODIFICATION,
+                    "Bazı seferler siz çalışırken değişti. Yenileyip tekrar deneyin; hiçbiri "
+                    "kaydedilmedi.",
+                    stale,
+                )
+
+            results: dict[int, BulkPricingResult] = {}
+            for index, item in sorted(enumerate(items), key=lambda pair: pair[1].job_id):
+                job = jobs[index]
+                before = {f: getattr(job, f) for f in _PRICING_FIELDS}
+                after = {
+                    "price_type": item.price_type,
+                    "unit_price": q_money(item.unit_price),
+                    "billable_quantity": (
+                        q_qty(item.billable_quantity)
+                        if item.billable_quantity is not None
+                        else None
+                    ),
+                }
+                changes = diff(before, after)
+                if changes:
+                    for field, value in after.items():
+                        setattr(job, field, value)
+                    job.updated_at = utc_now_naive()
+                    self._session.flush()
+                    self._audit.record(
+                        tenant_id=ctx.tenant_id,
+                        actor=AuditActor.of(ctx),
+                        action=AuditAction.JOB_PRICING_UPDATED,
+                        entity_type=AuditEntity.TRANSPORT_JOB,
+                        entity_id=job.id,
+                        changes=changes,
+                    )
+                results[index] = BulkPricingResult(
+                    job_id=job.id,
+                    job_number=job.job_number,
+                    changed=bool(changes),
+                    row_version=bytes(job.row_version).hex(),
+                )
+            return [results[i] for i in range(len(items))]
 
     # ------------------------------------------------------------------------------- P3: durum
 

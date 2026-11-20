@@ -4,6 +4,10 @@ from app.models.account_token import AccountToken
 from app.models.audit_log import AuditLog
 from app.models.base import Base, TenantOwned
 from app.models.driver import Driver
+from app.models.expense import Expense
+from app.models.invoice import Invoice
+from app.models.invoice_item import InvoiceItem
+from app.models.ledger_entry import LedgerEntry
 from app.models.login_code import LoginCode
 from app.models.login_throttle import LoginThrottle
 from app.models.note_series import NoteSeries
@@ -19,6 +23,10 @@ __all__ = [
     "AuditLog",
     "Base",
     "Driver",
+    "Expense",
+    "Invoice",
+    "InvoiceItem",
+    "LedgerEntry",
     "LoginCode",
     "LoginThrottle",
     "NoteSeries",
