@@ -96,6 +96,18 @@ class Settings(BaseSettings):
     mail_from_name: str = "Konvoy"
     mail_reply_to: str = ""
 
+    # --- Yapay zekâ: "Metinden Doldur" (P6) ---
+    # ANA DÜĞME. Kapalıyken (`AI_ENABLED=false`) özellik TAMAMEN yok sayılır: ne yapay zekâ ne de
+    # kural tabanlı ayrıştırma çalışır, uç nokta 404 döner. Açıkken `LLM_API_KEY` boşsa yalnızca
+    # yerel kural tabanlı ayrıştırma çalışır ve hiçbir veri dışarı çıkmaz.
+    ai_enabled: bool = True
+    llm_provider: Literal["anthropic"] = "anthropic"
+    llm_model: str = "claude-haiku-5-5"
+    # GİZLİ. Boşsa yapay zekâ hizmetine hiç bağlanılmaz (kural tabanlı yedek yolu kullanılır).
+    llm_api_key: SecretStr = SecretStr("")
+    # Hizmet bu sürede yanıt vermezse yedek yola düşülür (BR-AI-02).
+    llm_timeout_seconds: float = 10.0
+
     @field_validator("jwt_secret")
     @classmethod
     def jwt_secret_must_be_strong(cls, value: SecretStr) -> SecretStr:
@@ -134,6 +146,13 @@ class Settings(BaseSettings):
     def must_be_positive(cls, value: int) -> int:
         if value < 1:
             raise ValueError("Bu ayar en az 1 olmalı.")
+        return value
+
+    @field_validator("llm_timeout_seconds")
+    @classmethod
+    def llm_timeout_must_be_positive(cls, value: float) -> float:
+        if not 0 < value <= 60:
+            raise ValueError("LLM_TIMEOUT_SECONDS 0 ile 60 arasında olmalı.")
         return value
 
     @field_validator("mail_from_name")

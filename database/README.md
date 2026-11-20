@@ -107,3 +107,16 @@ Migration dosyaları ortamdan bağımsızdır: içlerinde sunucu adı, veritaban
 | 011_roles_dispatcher_viewer.sql | `users.role` CHECK genişler: `DISPATCHER` (irsaliye hazırlayıcı) ve `VIEWER` (izleyici) |
 | 012_login_throttle.sql | Parola deneme sayacı (`login_throttle`): HMAC anahtarlı, kayıtsız e-postalar da sayılır |
 | 013_note_template_fields.sql | Sevk irsaliyesi şablonu alanları: tenant logosu, `transport_jobs.product_code`, `vehicles.owner_title`, irsaliyeye 12 yeni `ss_*` snapshot kolonu (alıcı/gönderen VD-VKN-e-posta-telefon, fiili sevk tarihi, notlar, ürün kodu, araç sahibi) ve BUNLARI da kapsayan yeniden yazılmış değişmezlik trigger'ı |
+| 014_invoice_immutability.sql | Düzenlenmiş fatura donar (tutar/müşteri/numara/tarih değişmez), iptal edilen fatura hiç değişmez, durum yalnızca ileri gider; fatura kalemi anlık görüntüsü değişmez, kalem yalnızca taslağa eklenir |
+
+## Demo verisi ve tek dosyalık SQL paketi
+
+Tek kaynak yine migration'lardır; aşağıdaki dosyalar **betikle üretilir, elle düzenlenmez**.
+
+| Dosya | Üreten | Ne işe yarar |
+|---|---|---|
+| `database/seeds/demo_seed.sql` | `backend/scripts/build_demo_seed.py` | İki kurgusal şirketin gerçekçi verisi (bkz. `database/seeds/README.md`) |
+| `database/sql_bundle/01_schema_ddl.sql` | `backend/scripts/build_sql_bundle.py` | Tüm migration'lar + migration defteri kaydı (OQ-16) |
+| `database/sql_bundle/02_data_seed.sql` | `backend/scripts/build_sql_bundle.py` | Demo seed'in tek dosya kopyası |
+
+Güncel mi diye bakmak için: `python scripts/build_demo_seed.py --check` ve `python scripts/build_sql_bundle.py --check` (testler de bunu yapar).

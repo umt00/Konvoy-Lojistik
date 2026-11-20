@@ -18,14 +18,17 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.ai.llm_client import build_llm_client
 from app.core.config import Settings, get_settings
 from app.core.context import RequestContext
 from app.core.db import get_session
 from app.core.errors import AppError, ErrorCode
 from app.core.mail import EmailSender, sender_from_settings
 from app.core.permissions import Permission, permissions_of
+from app.services.ai_service import AiService
 from app.services.audit_query_service import AuditQueryService
 from app.services.auth_service import AuthService
+from app.services.dashboard_service import DashboardService
 from app.services.driver_service import DriverService
 from app.services.expense_service import ExpenseService
 from app.services.invoice_service import InvoiceService
@@ -140,6 +143,21 @@ def get_note_service(session: SessionDep) -> NoteService:
     return NoteService(session)
 
 
+def get_dashboard_service(session: SessionDep) -> DashboardService:
+    return DashboardService(session)
+
+
+DashboardServiceDep = Annotated[DashboardService, Depends(get_dashboard_service)]
+
+
+def get_ai_service(session: SessionDep, settings: SettingsDep) -> AiService:
+    """Ana düğme ve anahtar ayarlardan okunur; anahtar boşsa hizmete HİÇ bağlanılmaz."""
+    return AiService(session, enabled=settings.ai_enabled, llm=build_llm_client(settings))
+
+
+AiServiceDep = Annotated[AiService, Depends(get_ai_service)]
+
+
 def get_expense_service(session: SessionDep) -> ExpenseService:
     return ExpenseService(session)
 
@@ -192,6 +210,7 @@ ExpenseReadContext = Annotated[RequestContext, Depends(require_permission(Permis
 ExpenseWriteContext = Annotated[
     RequestContext, Depends(require_permission(Permission.EXPENSE_WRITE))
 ]
+AiUseContext = Annotated[RequestContext, Depends(require_permission(Permission.AI_USE))]
 NoteReadContext = TransportReadContext
 NotePrintContext = Annotated[RequestContext, Depends(require_permission(Permission.NOTE_PRINT))]
 NoteCancelContext = Annotated[RequestContext, Depends(require_permission(Permission.NOTE_CANCEL))]

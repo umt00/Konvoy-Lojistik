@@ -65,3 +65,13 @@ class PartyRepository(TenantRepository[Party]):
         if is_active is not None:
             stmt = stmt.where(Party.is_active == is_active)
         return self._paginate(stmt, Party.name, Party.id, page=page, page_size=page_size)
+
+    def list_for_matching(self, *, limit: int = 5000) -> list[tuple[int, str, bool, bool, bool]]:
+        """Aktif firmalar: (id, ad, müşteri?, gönderen?, alıcı?). AI eşleştirmesi için liste."""
+        rows = self._session.execute(
+            select(Party.id, Party.name, Party.is_customer, Party.is_shipper, Party.is_receiver)
+            .where(Party.tenant_id == self._tenant_id, Party.is_active == true())
+            .order_by(Party.id)
+            .limit(limit)
+        ).all()
+        return [(int(r[0]), str(r[1]), bool(r[2]), bool(r[3]), bool(r[4])) for r in rows]

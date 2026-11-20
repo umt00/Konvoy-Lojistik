@@ -61,6 +61,10 @@ AUDITED_ROUTES: dict[tuple[str, str], str] = {
 
 # Denetim kaydı gerektirmeyen yazan uç noktalar ve NEDENİ.
 EXEMPT_ROUTES: dict[tuple[str, str], str] = {
+    ("post", "/api/v1/ai/parse-dispatch"): (
+        "Yalnızca OKUR ve öneri döner; hiçbir şey kaydetmez (BR-AI-01). Gönderilen metin ve yanıt "
+        "log'a yazılmaz (BR-AI-05); kullanım yalnız uzunluk/süre/kaynak olarak loglanır."
+    ),
     ("post", "/api/v1/auth/mfa/resend"): (
         "Yalnızca bekleyen giriş kodunu yeniler; kalıcı iş verisi değişmez "
         "(sayaçlar login_codes'ta)."
