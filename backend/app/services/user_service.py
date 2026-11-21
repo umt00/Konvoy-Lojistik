@@ -80,7 +80,6 @@ class _TokenIssue:
     retry_after_seconds: int
 
 
-
 def _email_unavailable() -> AppError:
     detail = ErrorDetail(field="email", rule="unavailable")
     return AppError(ErrorCode.VALIDATION_ERROR, EMAIL_UNAVAILABLE_MESSAGE, [detail])
@@ -149,6 +148,7 @@ class UserService:
         if LoginLookupRepository(self._session).get_by_email(normalized) is not None:
             raise _email_unavailable()
         users = UserRepository(self._session, tenant_id)
+        self._ensure_capacity(users, role=role, new_seat=True)
         try:
             user = users.create(
                 email=normalized,
@@ -218,7 +218,7 @@ class UserService:
             had_invite = users.has_pending_invite(user.id)
             changes: dict[str, dict[str, object]] | None = None
             if active and not user.is_active:
-                self._activate(users, user)
+                self._activate(users, user)  # koltuk sınırını da denetler
                 action = AuditAction.USER_ACTIVATED
                 changes = diff({"is_active": was_active}, {"is_active": user.is_active})
             elif not active and user.is_active:
@@ -263,6 +263,9 @@ class UserService:
                         "Şirketin son yöneticisinin rolü düşürülemez. "
                         "Önce başka bir yönetici ekleyin.",
                     )
+                if role is Role.ADMIN and (user.is_active or users.has_pending_invite(user.id)):
+                    # Kişi zaten koltukta (admin değil, sayıma girmiyor): yönetici olarak sığar mı?
+                    self._ensure_capacity(users, role=role, new_seat=False)
                 old_role = user.role
                 users.set_role(user, role.value)
                 self._audit.record(
@@ -444,7 +447,40 @@ class UserService:
                 "Davet bekleyen kullanıcı etkinleştirilemez; kişi parolasını belirlemeli. "
                 "Gerekirse daveti yeniden gönderin.",
             )
+        self._ensure_capacity(users, role=Role(user.role), new_seat=True)
         users.set_active(user, True)
+
+    def _ensure_capacity(
+        self,
+        users: UserRepository,
+        *,
+        role: Role,
+        new_seat: bool,
+    ) -> None:
+        """Paket sınırı (015). Şirket satırı kilitlenir, sonra koltuklar sayılır.
+
+        `new_seat=True`: kişi YENİ bir koltuk tutacak (davet / yeniden etkinleştirme); toplam
+        sınır da denetlenir. `False`: kişi zaten koltukta (rol değişimi); yalnızca yönetici sınırı.
+        """
+        max_users, max_admins = users.lock_limits()
+        if new_seat and max_users is not None and users.count_seats() >= max_users:
+            raise AppError(
+                ErrorCode.USER_LIMIT_REACHED,
+                f"Paketinizdeki kullanıcı sınırına ulaşıldı ({max_users}). "
+                "Yeni kullanıcı için bir kullanıcıyı pasifleştirin ya da paketinizi yükseltmek "
+                "için bizimle iletişime geçin.",
+            )
+        over_admins = (
+            role is Role.ADMIN
+            and max_admins is not None
+            and users.count_admin_seats() >= max_admins
+        )
+        if over_admins:
+            raise AppError(
+                ErrorCode.ADMIN_LIMIT_REACHED,
+                f"Paketinizdeki yönetici sınırına ulaşıldı ({max_admins}). "
+                "Başka bir rol seçin ya da paketinizi yükseltmek için bizimle iletişime geçin.",
+            )
 
     def _deactivate(
         self, ctx: RequestContext, users: UserRepository, user: User, now: datetime

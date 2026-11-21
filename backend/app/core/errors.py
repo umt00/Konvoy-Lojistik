@@ -41,6 +41,10 @@ class ErrorCode(StrEnum):
     CONCURRENT_MODIFICATION = "CONCURRENT_MODIFICATION"
     # OQ-19: aynı Idempotency-Key başka bir seferle yeniden kullanıldı (ilk belge DÖNMEZ).
     IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED"
+    # Paket sınırları (015): sözleşmedeki kullanıcı/yönetici sayısı doldu. Yönetici kendi başına
+    # aşamaz; sınırı biz değiştiririz.
+    USER_LIMIT_REACHED = "USER_LIMIT_REACHED"
+    ADMIN_LIMIT_REACHED = "ADMIN_LIMIT_REACHED"
     RATE_LIMITED = "RATE_LIMITED"  # çok fazla hatalı deneme; Retry-After başlığı süreyi verir
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
@@ -58,6 +62,8 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.CUSTOMER_MISMATCH: 422,
     ErrorCode.CONCURRENT_MODIFICATION: 409,
     ErrorCode.IDEMPOTENCY_KEY_REUSED: 409,
+    ErrorCode.USER_LIMIT_REACHED: 409,
+    ErrorCode.ADMIN_LIMIT_REACHED: 409,
     ErrorCode.RATE_LIMITED: 429,
     ErrorCode.INTERNAL_ERROR: 500,
 }

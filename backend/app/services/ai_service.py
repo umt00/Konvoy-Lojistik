@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import time
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai import fallback
@@ -25,6 +26,7 @@ from app.core.clock import today_istanbul
 from app.core.context import RequestContext
 from app.core.errors import AppError, ErrorCode
 from app.core.permissions import Permission
+from app.models.tenant import Tenant
 from app.schemas.ai import AiStatus, DispatchDraft
 from app.services.guards import require
 from app.services.master_refs import MasterDataRefs
@@ -46,15 +48,25 @@ class AiService:
         self._enabled = enabled
         self._llm = llm
 
+    def _is_on(self, ctx: RequestContext) -> bool:
+        """Sunucu düğmesi (AI_ENABLED) VE firma ayarı (tenants.ai_enabled, 015) birlikte açık mı."""
+        if not self._enabled:
+            return False
+        with self._session.begin():  # kısa OKUMA
+            flag = self._session.execute(
+                select(Tenant.ai_enabled).where(Tenant.id == ctx.tenant_id)
+            ).scalar_one_or_none()
+        return bool(flag)
+
     def status(self, ctx: RequestContext) -> AiStatus:
         require(ctx, Permission.AI_USE)
-        if not self._enabled:
+        if not self._is_on(ctx):
             return AiStatus(enabled=False, mode="OFF")
         return AiStatus(enabled=True, mode="LLM" if self._llm is not None else "FALLBACK_ONLY")
 
     def parse_dispatch(self, ctx: RequestContext, text: str) -> DispatchDraft:
         require(ctx, Permission.AI_USE)
-        if not self._enabled:
+        if not self._is_on(ctx):
             raise AppError(ErrorCode.NOT_FOUND, "Metinden doldurma özelliği kapalı.")
         started = time.monotonic()
 

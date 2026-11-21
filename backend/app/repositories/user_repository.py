@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import case, exists, func, select, true, update
+from sqlalchemy import Select, case, exists, func, select, true, update
 from sqlalchemy.orm import Session
 
 from app.models.account_token import PURPOSE_INVITE, AccountToken
@@ -50,9 +50,7 @@ class UserRepository(TenantRepository[User]):
 
     def get(self, user_id: int) -> User | None:
         """Kullanıcıyı getirir. Başka tenant'ınsa `None` (üst katman bunu 404 yapar)."""
-        return self._session.execute(
-            self._select().where(User.id == user_id)
-        ).scalar_one_or_none()
+        return self._session.execute(self._select().where(User.id == user_id)).scalar_one_or_none()
 
     def create(
         self,
@@ -91,9 +89,7 @@ class UserRepository(TenantRepository[User]):
             ),
             else_=0,
         )
-        rows = self._session.execute(
-            self._select().add_columns(pending).order_by(User.email)
-        ).all()
+        rows = self._session.execute(self._select().add_columns(pending).order_by(User.email)).all()
         return [(row[0], bool(row[1])) for row in rows]
 
     def has_pending_invite(self, user_id: int) -> bool:
@@ -124,6 +120,41 @@ class UserRepository(TenantRepository[User]):
                 )
             ).scalar_one()
         )
+
+    def lock_limits(self) -> tuple[int | None, int | None]:
+        """Şirketin (azami kullanıcı, azami yönetici) sınırını okur ve şirket satırını KİLİTLER.
+
+        Kilit, aynı şirkete aynı anda yapılan iki davetin sayımı birlikte görüp sınırı AŞMASINI
+        engeller (ikinci istek ilkinin bitmesini bekler, sonra doğru sayıyı görür).
+        """
+        row = self._session.execute(
+            select(Tenant.max_users, Tenant.max_admins)
+            .where(Tenant.id == self._tenant_id)
+            .with_hint(Tenant, "WITH (UPDLOCK, ROWLOCK)", "mssql")
+        ).one()
+        return row[0], row[1]
+
+    def _seat_filter(self, *, admins_only: bool) -> Select[tuple[int]]:
+        """Koltuk = aktif kullanıcı VEYA daveti bekleyen kullanıcı (pasifleştirme koltuk açar)."""
+        pending = exists().where(
+            AccountToken.user_id == User.id,
+            AccountToken.purpose == PURPOSE_INVITE,
+            AccountToken.consumed_at.is_(None),
+        )
+        statement = (
+            select(func.count())
+            .select_from(User)
+            .where(User.tenant_id == self._tenant_id, (User.is_active == true()) | pending)
+        )
+        if admins_only:
+            statement = statement.where(User.role == "ADMIN")
+        return statement
+
+    def count_seats(self) -> int:
+        return int(self._session.execute(self._seat_filter(admins_only=False)).scalar_one())
+
+    def count_admin_seats(self) -> int:
+        return int(self._session.execute(self._seat_filter(admins_only=True)).scalar_one())
 
     def set_password(self, user: User, password_hash: str) -> None:
         user.password_hash = password_hash

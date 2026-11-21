@@ -142,7 +142,16 @@ def tx(t: TenantCtx, **kw: Any) -> dict[str, Any]:
     return {"tenant_id": t.id, **kw}
 
 
-def mk_tenant(code: str, title: str, office: str, vkn: str, address: str, phone: str) -> TenantCtx:
+def mk_tenant(
+    code: str,
+    title: str,
+    office: str,
+    vkn: str,
+    address: str,
+    phone: str,
+    *,
+    limits: tuple[int | None, int | None, bool] = (None, None, True),
+) -> TenantCtx:
     row = {
         "code": code,
         "title": title,
@@ -153,6 +162,9 @@ def mk_tenant(code: str, title: str, office: str, vkn: str, address: str, phone:
         "default_vat_rate": Decimal("0.2000"),
         "default_withholding_rate": Decimal("0.2000"),
         "is_active": True,
+        "max_users": limits[0],
+        "max_admins": limits[1],
+        "ai_enabled": limits[2],
         "created_at": T(90, 600),
     }
     r = new("tenants", row)
@@ -683,6 +695,7 @@ def anadolu() -> None:
         "1234567890",
         "Çerkeşli OSB Mah. 4. Cad. No:12 Dilovası/Kocaeli",
         "0262 555 01 01",
+        limits=(10, 2, True),  # demo paketi: 10 kullanıcı, 2 yönetici, AI açık
     )
     mk_users(
         t,
@@ -1278,6 +1291,7 @@ def ege() -> None:
         "8901234567",
         "Atatürk Cad. No:77 Konak/İzmir",
         "0232 555 06 06",
+        limits=(3, 1, False),  # küçük paket; AI bu firmada kapalı (firma bazlı anahtar gösterimi)
     )
     mk_users(
         t,

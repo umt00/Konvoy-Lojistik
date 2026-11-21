@@ -23,7 +23,8 @@ from app.core.logo import LogoError, normalize_content_type, validate_logo
 from app.core.permissions import Permission
 from app.models.tenant import Tenant
 from app.repositories.tenant_repository import TenantProfileRepository
-from app.schemas.tenant import TenantProfile, TenantUpdate
+from app.repositories.user_repository import UserRepository
+from app.schemas.tenant import TenantLimits, TenantProfile, TenantUpdate
 from app.services.audit_service import (
     AuditAction,
     AuditActor,
@@ -56,21 +57,6 @@ def _values(tenant: Tenant) -> dict[str, Any]:
     return {field: getattr(tenant, field) for field in _PROFILE_FIELDS}
 
 
-def _profile(tenant: Tenant) -> TenantProfile:
-    return TenantProfile(
-        code=tenant.code,
-        title=tenant.title,
-        tax_office=tenant.tax_office,
-        tax_number=tenant.tax_number,
-        address=tenant.address,
-        phone=tenant.phone,
-        default_vat_rate=tenant.default_vat_rate,
-        default_withholding_rate=tenant.default_withholding_rate,
-        has_logo=tenant.logo_content_type is not None,  # logo_data'yı YÜKLEMEDEN
-        logo_updated_at=tenant.logo_updated_at,
-    )
-
-
 def _logo_error(exc: LogoError) -> AppError:
     return AppError(
         ErrorCode.VALIDATION_ERROR, str(exc), [ErrorDetail(field="logo", rule="invalid_logo")]
@@ -96,9 +82,31 @@ class TenantService:
             raise not_found("Şirket")
         return tenant
 
+    def _profile(self, tenant: Tenant) -> TenantProfile:
+        users = UserRepository(self._session, tenant.id)
+        return TenantProfile(
+            code=tenant.code,
+            title=tenant.title,
+            tax_office=tenant.tax_office,
+            tax_number=tenant.tax_number,
+            address=tenant.address,
+            phone=tenant.phone,
+            default_vat_rate=tenant.default_vat_rate,
+            default_withholding_rate=tenant.default_withholding_rate,
+            has_logo=tenant.logo_content_type is not None,  # logo_data'yı YÜKLEMEDEN
+            logo_updated_at=tenant.logo_updated_at,
+            limits=TenantLimits(
+                max_users=tenant.max_users,
+                max_admins=tenant.max_admins,
+                used_users=users.count_seats(),
+                used_admins=users.count_admin_seats(),
+                ai_enabled=tenant.ai_enabled,
+            ),
+        )
+
     def get_profile(self, ctx: RequestContext) -> TenantProfile:
         with self._session.begin():
-            return _profile(self._tenant(ctx))
+            return self._profile(self._tenant(ctx))
 
     def update_profile(self, ctx: RequestContext, data: TenantUpdate) -> TenantProfile:
         require(ctx, Permission.USER_MANAGE)
@@ -118,7 +126,7 @@ class TenantService:
                     entity_id=tenant.id,
                     changes=changes,
                 )
-            return _profile(tenant)
+            return self._profile(tenant)
 
     def set_logo(self, ctx: RequestContext, content_type: str, data: bytes) -> TenantProfile:
         require(ctx, Permission.USER_MANAGE)
@@ -146,7 +154,7 @@ class TenantService:
                     sha256=hashlib.sha256(data).hexdigest()[:16],
                 ),
             )
-            return _profile(tenant)
+            return self._profile(tenant)
 
     def clear_logo(self, ctx: RequestContext) -> TenantProfile:
         """Logoyu kaldırır. Zaten yoksa değişiklik de iz de yok (idempotent)."""
@@ -166,7 +174,7 @@ class TenantService:
                     entity_id=tenant.id,
                     changes=detail(operation="cleared"),
                 )
-            return _profile(tenant)
+            return self._profile(tenant)
 
     def get_logo(self, ctx: RequestContext) -> LogoFile:
         with self._session.begin():

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, LargeBinary, Numeric, Unicode, text
+from sqlalchemy import BigInteger, Boolean, Integer, LargeBinary, Numeric, Unicode, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import DATETIME2_0, Base
@@ -38,3 +38,7 @@ class Tenant(Base):
     logo_data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     logo_content_type: Mapped[str | None] = mapped_column(Unicode(50), nullable=True)
     logo_updated_at: Mapped[datetime | None] = mapped_column(DATETIME2_0, nullable=True)
+    # Paket sınırları (015). Yönetici değiştiremez; yalnızca scripts/set_tenant_limits.py.
+    max_users: Mapped[int | None] = mapped_column(Integer, nullable=True)  # NULL = sınırsız
+    max_admins: Mapped[int | None] = mapped_column(Integer, nullable=True)  # NULL = sınırsız
+    ai_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("1"))

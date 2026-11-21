@@ -9,7 +9,7 @@ DECLARE @today DATE = CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'Turkey Standard Tim
 BEGIN TRANSACTION;
 
 SET IDENTITY_INSERT dbo.tenants ON;
-INSERT INTO dbo.tenants (id, code, title, tax_office, tax_number, address, phone, default_vat_rate, default_withholding_rate, is_active, created_at) VALUES (1, N'ANADOLU', N'Anadolu Çimento Nakliyat A.Ş.', N'Gebze', N'1234567890', N'Çerkeşli OSB Mah. 4. Cad. No:12 Dilovası/Kocaeli', N'0262 555 01 01', 0.2000, 0.2000, 1, DATEADD(MINUTE, 600, CAST(DATEADD(DAY, -90, @today) AS DATETIME2(0))));
+INSERT INTO dbo.tenants (id, code, title, tax_office, tax_number, address, phone, default_vat_rate, default_withholding_rate, is_active, max_users, max_admins, ai_enabled, created_at) VALUES (1, N'ANADOLU', N'Anadolu Çimento Nakliyat A.Ş.', N'Gebze', N'1234567890', N'Çerkeşli OSB Mah. 4. Cad. No:12 Dilovası/Kocaeli', N'0262 555 01 01', 0.2000, 0.2000, 1, 10, 2, 1, DATEADD(MINUTE, 600, CAST(DATEADD(DAY, -90, @today) AS DATETIME2(0))));
 SET IDENTITY_INSERT dbo.tenants OFF;
 SET IDENTITY_INSERT dbo.users ON;
 INSERT INTO dbo.users (id, tenant_id, email, password_hash, full_name, role, is_active, created_at) VALUES (1, 1, N'demo.admin@anadolu.example', N'!demo-user-not-activated', N'Demo Yönetici', N'ADMIN', 0, DATEADD(MINUTE, 610, CAST(DATEADD(DAY, -90, @today) AS DATETIME2(0))));
@@ -444,7 +444,7 @@ INSERT INTO dbo.expenses (tenant_id, vehicle_id, job_id, expense_type, amount, c
 INSERT INTO dbo.document_counters (tenant_id, counter_type, year, next_value) VALUES (1, N'JOB', 2026, 22);
 INSERT INTO dbo.document_counters (tenant_id, counter_type, year, next_value) VALUES (1, N'INVOICE', 2026, 6);
 SET IDENTITY_INSERT dbo.tenants ON;
-INSERT INTO dbo.tenants (id, code, title, tax_office, tax_number, address, phone, default_vat_rate, default_withholding_rate, is_active, created_at) VALUES (2, N'EGE', N'Ege Lojistik Taşımacılık Ltd. Şti.', N'Konak', N'8901234567', N'Atatürk Cad. No:77 Konak/İzmir', N'0232 555 06 06', 0.2000, 0.2000, 1, DATEADD(MINUTE, 600, CAST(DATEADD(DAY, -90, @today) AS DATETIME2(0))));
+INSERT INTO dbo.tenants (id, code, title, tax_office, tax_number, address, phone, default_vat_rate, default_withholding_rate, is_active, max_users, max_admins, ai_enabled, created_at) VALUES (2, N'EGE', N'Ege Lojistik Taşımacılık Ltd. Şti.', N'Konak', N'8901234567', N'Atatürk Cad. No:77 Konak/İzmir', N'0232 555 06 06', 0.2000, 0.2000, 1, 3, 1, 0, DATEADD(MINUTE, 600, CAST(DATEADD(DAY, -90, @today) AS DATETIME2(0))));
 SET IDENTITY_INSERT dbo.tenants OFF;
 SET IDENTITY_INSERT dbo.users ON;
 INSERT INTO dbo.users (id, tenant_id, email, password_hash, full_name, role, is_active, created_at) VALUES (6, 2, N'demo.admin@ege.example', N'!demo-user-not-activated', N'Ege Yönetici', N'ADMIN', 0, DATEADD(MINUTE, 610, CAST(DATEADD(DAY, -90, @today) AS DATETIME2(0))));

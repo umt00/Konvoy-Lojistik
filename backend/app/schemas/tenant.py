@@ -23,6 +23,18 @@ TaxNumber = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^(
 UnitRate = Annotated[Rate, Field(ge=0, le=1, description="0.2000 = %20")]
 
 
+class TenantLimits(BaseModel):
+    """Paket sınırları ve kullanım (SALT OKUNUR: yönetici değiştiremez, biz değiştiririz)."""
+
+    max_users: int | None = Field(
+        description="Azami kullanıcı (aktif + davet bekleyen). null = sınırsız."
+    )
+    max_admins: int | None = Field(description="Bunların azami yönetici sayısı. null = sınırsız.")
+    used_users: int = Field(description="Dolu koltuk: aktif kullanıcı + davet bekleyen.")
+    used_admins: int = Field(description="Dolu yönetici koltuğu.")
+    ai_enabled: bool = Field(description="Bu firmada metinden taslak (AI) açık mı.")
+
+
 class TenantProfile(BaseModel):
     code: str
     title: str
@@ -34,6 +46,7 @@ class TenantProfile(BaseModel):
     default_withholding_rate: Rate
     has_logo: bool = Field(description="Logo yüklü mü? Görüntü için `GET /tenant/logo`.")
     logo_updated_at: datetime | None
+    limits: TenantLimits
 
 
 class TenantUpdate(BaseModel):

@@ -25,6 +25,10 @@ DEMO_PASSWORD='...' .venv/bin/python scripts/demo_users.py   # girişi aç (paro
 | ANADOLU (Anadolu Çimento Nakliyat A.Ş.) | `demo.admin@`, `demo.operator@`, `demo.finance@`, `demo.dispatcher@`, `demo.viewer@anadolu.example` |
 | EGE (Ege Lojistik Taşımacılık Ltd. Şti.) | `demo.admin@`, `demo.operator@ege.example` |
 
+## Paket sınırları (demo)
+
+ANADOLU: en çok 10 kullanıcı, 2 yönetici, AI açık. EGE: en çok 3 kullanıcı, 1 yönetici, **AI kapalı** (firma bazlı anahtarın gösterimi). Değiştirmek için `scripts/set_tenant_limits.py`.
+
 ## İçerdiği gerçek hayat durumları (ANADOLU)
 
 | Durum | Nerede görülür |

@@ -1,6 +1,6 @@
 # ERD: FTL Platformu (otomatik üretildi)
 
-> Kaynak: `ftl` veritabanının katalog görünümleri, 13 migration uygulanmış.
+> Kaynak: `ftl` veritabanının katalog görünümleri, 15 migration uygulanmış.
 > Bu dosyayı elle düzenleme. Yeniden üret: `scripts/generate_erd.py`.
 > Tarayıcıda görmek için: `erd.html` dosyasını aç.
 
@@ -207,6 +207,9 @@ erDiagram
         varbinary logo_data "null"
         nvarchar_50 logo_content_type "null"
         datetime2 logo_updated_at "null"
+        int max_users "null"
+        int max_admins "null"
+        bit ai_enabled
     }
     transport_jobs {
         bigint id PK

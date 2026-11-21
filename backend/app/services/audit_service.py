@@ -64,6 +64,7 @@ class AuditAction(StrEnum):
     # --- İş alanı (ADR-14: veri yazan her işlem iz bırakır; ilgili faz eklendikçe kullanılır) ---
     TENANT_PROFILE_UPDATED = "TENANT_PROFILE_UPDATED"
     TENANT_LOGO_CHANGED = "TENANT_LOGO_CHANGED"
+    TENANT_LIMITS_CHANGED = "TENANT_LIMITS_CHANGED"  # komut satırından (biz)
     PARTY_CREATED = "PARTY_CREATED"
     PARTY_UPDATED = "PARTY_UPDATED"
     VEHICLE_CREATED = "VEHICLE_CREATED"

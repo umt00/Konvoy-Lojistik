@@ -81,7 +81,13 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         metavar="EPOSTA:ROL[:AD]",
         help="Davet edilecek kişi (birden çok kez verilebilir).",
     )
+    parser.add_argument("--max-users", type=int, help="Paket: azami kullanıcı (sınırsız: verme).")
+    parser.add_argument("--max-admins", type=int, help="Paket: azami yönetici (sınırsız: verme).")
+    parser.add_argument("--no-ai", action="store_true", help="Bu firmada AI kapalı başlasın.")
     args = parser.parse_args(argv)
+    from scripts.set_tenant_limits import validate_limits
+
+    validate_limits(args.max_users, args.max_admins)
     if not (args.tax_number.isdigit() and len(args.tax_number) in (10, 11)):
         raise SystemExit("Vergi no 10 (VKN) ya da 11 (TCKN) haneli rakam olmalı.")
     return args
@@ -114,6 +120,17 @@ def provision(
     try:
         with Session(get_engine()) as session, session.begin():
             tenant, created_tenant = find_or_create_tenant(session, args)
+            wants_limits = args.max_users is not None or args.max_admins is not None or args.no_ai
+            if created_tenant:
+                tenant.max_users = args.max_users
+                tenant.max_admins = args.max_admins
+                tenant.ai_enabled = not args.no_ai
+                session.flush()
+            elif wants_limits:
+                raise SystemExit(
+                    "Şirket zaten var; sınırlar burada değişmez. "
+                    "scripts/set_tenant_limits.py kullanın. Hiçbir şey yazılmadı."
+                )
             if created_tenant and not any(spec.role is Role.ADMIN for spec in specs):
                 raise SystemExit(
                     "Yeni şirkette en az bir ADMIN daveti gerekir "

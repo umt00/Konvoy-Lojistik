@@ -27,7 +27,7 @@
 <header>
   <div>
     <h1>ERD: FTL Platformu</h1>
-    <small>ftl veritabanı, 13 migration. Otomatik üretildi.</small>
+    <small>ftl veritabanı, 15 migration. Otomatik üretildi.</small>
   </div>
   <div class="tools">
     <button id="out" title="Uzaklaştır">−</button>
@@ -235,6 +235,9 @@ erDiagram
         varbinary logo_data "null"
         nvarchar_50 logo_content_type "null"
         datetime2 logo_updated_at "null"
+        int max_users "null"
+        int max_admins "null"
+        bit ai_enabled
     }
     transport_jobs {
         bigint id PK

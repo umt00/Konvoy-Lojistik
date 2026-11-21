@@ -107,6 +107,14 @@ def test_two_tenants_loaded_and_users_cannot_log_in(scratch: Engine) -> None:
     assert all(not u["is_active"] and not u["password_hash"].startswith("$argon2") for u in users)
 
 
+def test_demo_packages_show_the_per_company_limits(scratch: Engine) -> None:
+    got = {
+        r["code"]: (r["max_users"], r["max_admins"], bool(r["ai_enabled"]))
+        for r in rows(scratch, "SELECT code, max_users, max_admins, ai_enabled FROM tenants")
+    }
+    assert got == {"ANADOLU": (10, 2, True), "EGE": (3, 1, False)}
+
+
 def test_second_load_is_refused(scratch: Engine) -> None:
     from sqlalchemy.exc import DBAPIError
 
