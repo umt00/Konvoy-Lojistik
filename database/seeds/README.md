@@ -15,7 +15,7 @@ DEMO_PASSWORD='...' .venv/bin/python scripts/demo_users.py   # girişi aç (paro
 ```
 
 * **Yalnızca boş veritabanına** yüklenir (dolu veritabanında `DEMO_SEED_REQUIRES_EMPTY_DATABASE` ile durur, hiçbir şey yazmaz). Tek transaction'dır: hata olursa yarım veri kalmaz.
-* Tarihler **yükleme gününe göredir**; demo her zaman "taze" görünür. Sefer/fatura numaralarındaki yıl 2026 sabittir (bilinen sınırlama).
+* Tarihler **yükleme gününe göredir**; demo her zaman "taze" görünür. Sefer/fatura numaralarındaki `<yıl>` da yükleme yılıdır (uygulama yeni numarayı bu yılla üretir, ikisi tutarlı kalır).
 * Kullanıcılar **pasif** ve kullanılamaz parolayla gelir; `scripts/demo_users.py` yalnızca `demo.*@*.example` hesaplarını açar.
 
 ## Hesaplar (parolayı `demo_users.py` çalıştırırken sen belirlersin)
@@ -34,16 +34,16 @@ ANADOLU: en çok 10 kullanıcı, 2 yönetici, AI açık. EGE: en çok 3 kullanı
 | Durum | Nerede görülür |
 |---|---|
 | Koçanın bitmesine 4 numara kaldı; bitmiş eski koçan pasif | Koçan sayfası / pano uyarısı |
-| Bozulan form (`SPOILED_FORM`) → yeni numarayla yeniden kesim | S-2026-000016 |
-| Yanlış veriyle iptal (`WRONG_DATA`) → yeniden kesim | S-2026-000018 (27,460 ton) |
-| Sefer iptal → irsaliye `JOB_CANCELLED` | S-2026-000021 |
+| Bozulan form (`SPOILED_FORM`) → yeni numarayla yeniden kesim | S-<yıl>-000016 |
+| Yanlış veriyle iptal (`WRONG_DATA`) → yeniden kesim | S-<yıl>-000018 (27,460 ton) |
+| Sefer iptal → irsaliye `JOB_CANCELLED` | S-<yıl>-000021 |
 | "Kâğıt boş kaldı", aynı numara tekrar basıldı (`print_count` 2) | 2. ve 17. sefer |
-| Fiyatsız teslim edilmiş sefer (faturaya girmez) | S-2026-000014 |
-| Asgari tonaj: 26 t basılı, 28 t faturalanır | S-2026-000013 |
-| Sefer başı sabit bedel (kiralık araç, taşeron şoförü) | S-2026-000006, 000015 |
-| Faturası iptal edilip yeniden kesilmiş (ters kayıt) | F-2026-0002 → F-2026-0003 |
-| Taslak fatura irsaliyeleri tutuyor | F-2026-0005 |
-| Tevkifatsız müşteri (Kuzey Hazır Beton) | F-2026-0004 |
+| Fiyatsız teslim edilmiş sefer (faturaya girmez) | S-<yıl>-000014 |
+| Asgari tonaj: 26 t basılı, 28 t faturalanır | S-<yıl>-000013 |
+| Sefer başı sabit bedel (kiralık araç, taşeron şoförü) | S-<yıl>-000006, 000015 |
+| Faturası iptal edilip yeniden kesilmiş (ters kayıt) | F-<yıl>-0002 → F-<yıl>-0003 |
+| Taslak fatura irsaliyeleri tutuyor | F-<yıl>-0005 |
+| Tevkifatsız müşteri (Kuzey Hazır Beton) | F-<yıl>-0004 |
 | Avans, kısmi ödeme (çek), elden tahsilat, açılış bakiyesi | Cari ekstre |
 | İptal edilen gider, farklı araca girilmiş yakıt, pasif araç/şoför/müşteri | Gider ve kart listeleri |
 

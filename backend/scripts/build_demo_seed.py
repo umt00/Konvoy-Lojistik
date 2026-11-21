@@ -7,7 +7,7 @@ Neden betik, elle yazılmış SQL değil?
     avans, açılış bakiyesi, pasif araç, kiralık araç... hepsi bilerek içeride.
 
 Tarihler "yükleme günü"ne göredir (`@today`), seed hep "taze" görünür. Sefer/fatura numaralarındaki yıl
-2026 sabittir (bilinen sınırlama; belgelenmiştir).
+yükleme yılıdır (`@year`); uygulama da yeni numaraları bu yılla üretir.
 
 Kullanım (backend/ klasöründen):
     python scripts/build_demo_seed.py            # dosyayı yeniden yazar
@@ -45,7 +45,6 @@ from app.services.pricing import (
 )
 
 OUT = Path(__file__).resolve().parents[2] / "database" / "seeds" / "demo_seed.sql"
-YEAR = 2026
 UNUSABLE_HASH = "!demo-user-not-activated"  # Argon2 biçiminde değil: giriş imkânsız
 
 
@@ -75,10 +74,35 @@ class T:
         return f"DATEADD(MINUTE, {self.minutes}, CAST(DATEADD(DAY, {-self.n}, @today) AS DATETIME2(0)))"
 
 
+class YearNo:
+    """`<önek>-<yükleme yılı>-<sıra>`: yıl SQL'de `@year` ile (yükleme gününe göre) üretilir."""
+
+    def __init__(self, prefix: str, seq: int, width: int) -> None:
+        self.prefix, self.seq, self.width = prefix, seq, width
+
+    def sql(self) -> str:
+        return f"N'{self.prefix}-' + CAST(@year AS NVARCHAR(4)) + N'-{self.seq:0{self.width}d}'"
+
+
+class Raw:
+    """Olduğu gibi yazılan SQL ifadesi."""
+
+    def __init__(self, expr: str) -> None:
+        self.expr = expr
+
+    def sql(self) -> str:
+        return self.expr
+
+
+def cat(*parts: Any) -> Raw:
+    """Metin ve `YearNo` parçalarını SQL'de birleştirir (ör. "F-<yıl>-0001 numaralı fatura")."""
+    return Raw(" + ".join(p.sql() if hasattr(p, "sql") else lit(p) for p in parts))
+
+
 def lit(v: Any) -> str:
     if v is None:
         return "NULL"
-    if isinstance(v, (D, T)):
+    if isinstance(v, (D, T, YearNo, Raw)):
         return v.sql()
     if isinstance(v, bool):
         return "1" if v else "0"
@@ -329,7 +353,7 @@ def mk_job(t: TenantCtx, sp: JobSpec) -> dict[str, Any]:
     delivered = sp.state == "DELIVERED"
     row = tx(
         t,
-        job_number=f"S-{YEAR}-{t.job_seq:06d}",
+        job_number=YearNo("S", t.job_seq, 6),
         customer_id=sp.cust,
         shipper_id=sp.shipper,
         receiver_id=sp.receiver,
@@ -477,7 +501,7 @@ def mk_invoice(
 ) -> dict[str, Any]:
     """DRAFT yazar, kalemleri ekler, sonra durumu ilerletir (trigger kuralları gereği)."""
     t.inv_seq += 1
-    number = f"F-{YEAR}-{t.inv_seq:04d}"
+    number = YearNo("F", t.inv_seq, 4)
     party = t.parties[customer]
     wh = effective_withholding_rate(
         bool(party["withholding_applies"]), t.row["default_withholding_rate"]
@@ -567,7 +591,7 @@ def mk_invoice(
         D(inv_day),
         debit=totals.payable_total,
         inv=inv_id,
-        desc=f"{number} numaralı fatura",
+        desc=cat(number, " numaralı fatura"),
         at=issued,
         var="@led_inv",
     )
@@ -584,7 +608,7 @@ def mk_invoice(
             D(cd),
             credit=totals.payable_total,
             inv=inv_id,
-            desc=f"{number} numaralı fatura iptali",
+            desc=cat(number, " numaralı fatura iptali"),
             at=at,
             reversal_of="@led_inv",
         )
@@ -606,7 +630,7 @@ def ledger(
     debit: Decimal = Decimal(0),
     credit: Decimal = Decimal(0),
     inv: int | None = None,
-    desc: str | None = None,
+    desc: str | Raw | None = None,
     method: str | None = None,
     ref: str | None = None,
     at: T | None = None,
@@ -679,7 +703,7 @@ def counters(t: TenantCtx) -> None:
     for ctype, nxt in (("JOB", t.job_seq + 1), ("INVOICE", t.inv_seq + 1)):
         S.insert(
             "document_counters",
-            {"tenant_id": t.id, "counter_type": ctype, "year": YEAR, "next_value": nxt},
+            {"tenant_id": t.id, "counter_type": ctype, "year": Raw("@year"), "next_value": nxt},
             identity=False,
         )
 
@@ -806,7 +830,7 @@ def anadolu() -> None:
     mk_driver(t, "Ayrılmış Şoför", None, active=False)
 
     old = mk_series(t, "A", 1151, 1200, 1201, "Biten koçan (tamamı kullanıldı)", False)
-    cur = mk_series(t, "A", 1201, 1225, 1201, "2026 koçan 12", True)
+    cur = mk_series(t, "A", 1201, 1225, 1201, "Güncel koçan 12", True)
     del old
 
     tr_org = "Trakya Çimento Fabrikası, Lüleburgaz/Kırklareli"
@@ -1237,7 +1261,7 @@ def anadolu() -> None:
         credit=inv4["payable"] - Decimal("5000.00"),
         method="BANK_TRANSFER",
         ref="DEKONT-8120",
-        desc=f"{inv4['number']} bakiyesi",
+        desc=cat(inv4["number"], " bakiyesi"),
     )
     ledger(
         t,
@@ -1247,7 +1271,7 @@ def anadolu() -> None:
         credit=(inv3["payable"] / 2).quantize(Decimal("0.01")),
         method="CHEQUE",
         ref="ÇEK-33017",
-        desc=f"{inv3['number']} kısmi ödeme",
+        desc=cat(inv3["number"], " kısmi ödeme"),
     )
     ledger(
         t,
@@ -1390,7 +1414,7 @@ def ege() -> None:
         credit=Decimal("10000.00"),
         method="BANK_TRANSFER",
         ref="DEKONT-EGE-1",
-        desc=f"{inv['number']} kısmi ödeme",
+        desc=cat(inv["number"], " kısmi ödeme"),
     )
     expense(t, v1, "FUEL", "6300.00", 20, job=a["id"], ref="FIS-E-101")
     counters(t)
@@ -1410,6 +1434,7 @@ def build() -> str:
         "IF EXISTS (SELECT 1 FROM dbo.tenants)",
         "    THROW 51000, 'DEMO_SEED_REQUIRES_EMPTY_DATABASE: dbo.tenants is not empty', 1;",
         "DECLARE @today DATE = CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'Turkey Standard Time' AS DATE);",
+        "DECLARE @year SMALLINT = YEAR(@today);  -- numaralardaki yıl (uygulama da bu yılı kullanır)",
         "BEGIN TRANSACTION;",
         "",
     ]

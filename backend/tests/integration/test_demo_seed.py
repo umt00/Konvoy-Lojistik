@@ -41,6 +41,7 @@ from scripts import migrate
 BACKEND = Path(__file__).resolve().parents[2]
 SEED = BACKEND.parent / "database" / "seeds" / "demo_seed.sql"
 D = Decimal
+YEAR = today_istanbul().year  # seed numaralarındaki yıl = yükleme yılı
 
 
 @pytest.fixture(scope="module")
@@ -165,7 +166,7 @@ def test_note_series_are_gapless_and_counters_match(scratch: Engine) -> None:
                 scratch, "SELECT job_number FROM transport_jobs WHERE tenant_id=:t ORDER BY id", t=t
             )
         ]
-        assert numbers == [f"S-2026-{i:06d}" for i in range(1, jobs + 1)]
+        assert numbers == [f"S-{today_istanbul().year}-{i:06d}" for i in range(1, jobs + 1)]
 
 
 def test_every_job_has_the_note_its_status_requires(scratch: Engine) -> None:
@@ -402,10 +403,10 @@ def _continue_work(scratch: Engine, engine: Engine) -> None:
 
     with Session(engine) as s:
         # 1) Hazır taslak seferin irsaliyesi kesilir: koçanın SIRADAKİ numarası (A-001222).
-        note, new = NoteService(s).issue_note(op, job_id(scratch, "S-2026-000020", t))
+        note, new = NoteService(s).issue_note(op, job_id(scratch, f"S-{YEAR}-000020", t))
         assert new and note.document_number == "A-001222"
         # 2) Yolda olan sefer teslim edilir.
-        TransportService(s).deliver(op, job_id(scratch, "S-2026-000017", t))
+        TransportService(s).deliver(op, job_id(scratch, f"S-{YEAR}-000017", t))
 
     assert (
         one(
@@ -419,8 +420,9 @@ def _continue_work(scratch: Engine, engine: Engine) -> None:
     # 3) Fiyatsız teslim edilen sefer faturaya alınamaz (sessiz 0 TL yok).
     unpriced = one(
         scratch,
-        "SELECT n.id FROM transport_notes n JOIN transport_jobs j ON j.id=n.job_id WHERE j.job_number='S-2026-000014' AND j.tenant_id=:t AND n.status='ISSUED'",
+        "SELECT n.id FROM transport_notes n JOIN transport_jobs j ON j.id=n.job_id WHERE j.job_number = :n AND j.tenant_id=:t AND n.status='ISSUED'",
         t=t,
+        n=f"S-{YEAR}-000014",
     )
     akdeniz = one(
         scratch, "SELECT id FROM parties WHERE tenant_id=:t AND name LIKE N'Akdeniz%'", t=t
@@ -434,8 +436,9 @@ def _continue_work(scratch: Engine, engine: Engine) -> None:
     # 4) Taslak faturanın tuttuğu irsaliye ikinci faturaya girmez.
     held = one(
         scratch,
-        "SELECT n.id FROM transport_notes n JOIN transport_jobs j ON j.id=n.job_id WHERE j.job_number='S-2026-000010' AND j.tenant_id=:t AND n.status='ISSUED'",
+        "SELECT n.id FROM transport_notes n JOIN transport_jobs j ON j.id=n.job_id WHERE j.job_number = :n AND j.tenant_id=:t AND n.status='ISSUED'",
         t=t,
+        n=f"S-{YEAR}-000010",
     )
     with Session(engine) as s, pytest.raises(AppError):
         InvoiceService(s).create_draft(
@@ -445,8 +448,9 @@ def _continue_work(scratch: Engine, engine: Engine) -> None:
     # 5) Asgari tonaj (28 t faturalanır, 26 t basılı) gerçek servisle faturalanır, düzenlenir, iptal edilir.
     n13 = one(
         scratch,
-        "SELECT n.id FROM transport_notes n JOIN transport_jobs j ON j.id=n.job_id WHERE j.job_number='S-2026-000013' AND j.tenant_id=:t AND n.status='ISSUED'",
+        "SELECT n.id FROM transport_notes n JOIN transport_jobs j ON j.id=n.job_id WHERE j.job_number = :n AND j.tenant_id=:t AND n.status='ISSUED'",
         t=t,
+        n=f"S-{YEAR}-000013",
     )
     before = one(
         scratch, "SELECT SUM(debit-credit) FROM ledger_entries WHERE party_id=:p", p=akdeniz
@@ -458,7 +462,7 @@ def _continue_work(scratch: Engine, engine: Engine) -> None:
         )
         issued = svc.issue(fin, draft.id)
     # 28 t x 1480 = 41.440 + %20 KDV - %20 tevkifat(KDV'nin %20'si)
-    assert issued.subtotal == D("41440.00") and issued.invoice_number == "F-2026-0006"
+    assert issued.subtotal == D("41440.00") and issued.invoice_number == f"F-{YEAR}-0006"
     after = one(
         scratch, "SELECT SUM(debit-credit) FROM ledger_entries WHERE party_id=:p", p=akdeniz
     )
