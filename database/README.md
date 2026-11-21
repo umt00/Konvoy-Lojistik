@@ -108,6 +108,7 @@ Migration dosyaları ortamdan bağımsızdır: içlerinde sunucu adı, veritaban
 | 012_login_throttle.sql | Parola deneme sayacı (`login_throttle`): HMAC anahtarlı, kayıtsız e-postalar da sayılır |
 | 013_note_template_fields.sql | Sevk irsaliyesi şablonu alanları: tenant logosu, `transport_jobs.product_code`, `vehicles.owner_title`, irsaliyeye 12 yeni `ss_*` snapshot kolonu (alıcı/gönderen VD-VKN-e-posta-telefon, fiili sevk tarihi, notlar, ürün kodu, araç sahibi) ve BUNLARI da kapsayan yeniden yazılmış değişmezlik trigger'ı |
 | 014_invoice_immutability.sql | Düzenlenmiş fatura donar (tutar/müşteri/numara/tarih değişmez), iptal edilen fatura hiç değişmez, durum yalnızca ileri gider; fatura kalemi anlık görüntüsü değişmez, kalem yalnızca taslağa eklenir |
+| 015_tenant_limits.sql | Şirket bazında paket sınırları: `tenants.max_users`, `max_admins` (NULL = sınırsız) ve `ai_enabled`; tutarsız sınırları DB CHECK reddeder |
 
 ## Demo verisi ve tek dosyalık SQL paketi
 

@@ -39,3 +39,21 @@
     O zaman doğru parola bile 429 alır
     Ve bilinmeyen e-posta aynı yanıtı verir
     Ve 15 dakika sonra ya da parola sıfırlamayla giriş açılır
+
+  Senaryo: AT-26 Kullanıcı sınırı aşılamaz
+    Diyelim ki paket en çok 3 kullanıcıya izin veriyor ve 2 koltuk dolu
+    Eğer yönetici üçüncü kişiyi davet ederse başarılı olur
+    Ve dördüncü davet "USER_LIMIT_REACHED" hatası alır, kullanıcı ve e-posta oluşmaz
+    Ve bir kullanıcı pasifleştirilince koltuk boşalır
+    Ve 6 davet aynı anda gelse bile sınır aşılmaz
+
+  Senaryo: AT-27 Yönetici sınırı aşılamaz
+    Diyelim ki paket en çok 1 yöneticiye izin veriyor
+    Eğer ikinci bir ADMIN davet edilir, biri ADMIN'e terfi ettirilir ya da pasif bir yönetici yeniden açılırsa
+    O zaman "ADMIN_LIMIT_REACHED" hatası döner
+    Ama diğer roller etkilenmez
+
+  Senaryo: AT-28 Sınırları yönetici değiştiremez
+    Eğer şirket yöneticisi profil ucuyla sınırları değiştirmeye çalışırsa
+    O zaman 422 döner ve sınırlar aynı kalır
+    Ve sınırları yalnızca biz komut satırından değiştiririz, değişiklik denetim kaydına düşer
