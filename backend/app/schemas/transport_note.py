@@ -82,6 +82,7 @@ class NoteOut(BaseModel):
     document_number: str = Field(description="Matbu formun numarası, örn. A-000123.")
     series_code: str
     sequence_number: int
+    daily_sequence: int = Field(description='Formdaki "Sıra": o gün şirketin kaçıncı irsaliyesi.')
     issue_date: date
     issued_at: datetime
     issued_by: int
@@ -117,6 +118,7 @@ class NoteSummary(BaseModel):
     job_number: str
     status: NoteStatus
     document_number: str
+    daily_sequence: int
     issue_date: date
     print_count: int
     shipper_title: str
@@ -136,6 +138,7 @@ class PrintData(BaseModel):
 
     note_id: int
     document_number: str
+    daily_sequence: int = Field(description='Formdaki "Sıra".')
     template_version: str
     print_count: int = Field(description="Bu baskı DAHİL toplam baskı sayısı.")
     is_reprint: bool

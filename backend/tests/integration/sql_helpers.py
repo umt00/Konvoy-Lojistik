@@ -53,6 +53,7 @@ _DOMAIN_PURGE_ORDER: tuple[tuple[str, str | None], ...] = (
     ("transport_notes", "TR_transport_notes_no_delete"),
     ("transport_jobs", None),
     ("note_series", None),
+    ("note_daily_counters", None),
     ("document_counters", None),
     ("drivers", None),
     ("vehicles", None),
@@ -152,12 +153,13 @@ def seed_full_chain(connection: Connection, tenant_id: int, user_id: int) -> dic
     ids["note"] = _insert(
         connection,
         "INSERT INTO dbo.transport_notes (tenant_id, job_id, series_id, series_code, "
-        "sequence_number, document_number, issue_date, issued_by, template_version, "
-        "ss_carrier_title, ss_carrier_tax_office, ss_carrier_tax_number, ss_carrier_address, "
+        "sequence_number, document_number, issue_date, daily_sequence, issued_by, "
+        "template_version, ss_carrier_title, ss_carrier_tax_office, ss_carrier_tax_number, "
+        "ss_carrier_address, "
         "ss_shipper_title, ss_shipper_address, ss_receiver_title, ss_receiver_address, "
         "ss_origin, ss_destination, ss_vehicle_plate, ss_driver_name, ss_cargo_description, "
         "ss_quantity, ss_unit) OUTPUT inserted.id "
-        "VALUES (:t, :j, :s, 'A', 1, 'A-000001', :d, :u, 'matbu-v1', "
+        "VALUES (:t, :j, :s, 'A', 1, 'A-000001', :d, 1, :u, 'matbu-v1', "
         "'Taşıyıcı', 'VD', '1234567890', 'Adres', 'Gönderen', 'Adres', 'Alıcı', 'Adres', "
         "'Yükleme', 'Teslim', :p, 'Şoför Ali', 'Çimento', 18, 'TON')",
         t=t,

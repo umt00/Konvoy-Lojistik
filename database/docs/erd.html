@@ -27,7 +27,7 @@
 <header>
   <div>
     <h1>ERD: FTL Platformu</h1>
-    <small>ftl veritabanı, 15 migration. Otomatik üretildi.</small>
+    <small>ftl veritabanı, 16 migration. Otomatik üretildi.</small>
   </div>
   <div class="tools">
     <button id="out" title="Uzaklaştır">−</button>
@@ -189,6 +189,11 @@ erDiagram
         datetime2 locked_until "null"
         datetime2 updated_at
     }
+    note_daily_counters {
+        bigint tenant_id PK,FK
+        date issue_date PK
+        int next_value
+    }
     note_series {
         bigint id PK
         bigint tenant_id FK
@@ -303,6 +308,7 @@ erDiagram
         nvarchar_20 template_version
         datetime2 created_at
         bigint created_by FK "null"
+        int daily_sequence
         snapshot ss_columns "30 frozen ss_* columns"
     }
     users {

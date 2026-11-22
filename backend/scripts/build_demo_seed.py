@@ -156,6 +156,7 @@ class TenantCtx:
     job_seq: int = 0
     inv_seq: int = 0
     seq_by_series: dict[int, int] = field(default_factory=dict)
+    daily: dict[int, int] = field(default_factory=dict)  # kaç gün önce -> o gün verilen son "Sıra"
     jobs: dict[int, dict[str, Any]] = field(default_factory=dict)
     parties: dict[int, dict[str, Any]] = field(default_factory=dict)
     vehicles: dict[int, dict[str, Any]] = field(default_factory=dict)
@@ -436,6 +437,7 @@ def mk_notes(t: TenantCtx, series: dict[str, Any], specs: list[NoteSpec]) -> Non
             "document_number": f"{series['series_code']}-{seq:0{series['number_width']}d}",
             "status": "CANCELLED" if sp.cancel else "ISSUED",
             "issue_date": D(sp.day),
+            "daily_sequence": t.daily.get(sp.day, 0) + 1,
             "issued_at": issued_at,
             "issued_by": t.operator,
             "print_count": sp.prints,
@@ -452,6 +454,7 @@ def mk_notes(t: TenantCtx, series: dict[str, Any], specs: list[NoteSpec]) -> Non
             "created_at": issued_at,
             "created_by": t.operator,
         }
+        t.daily[sp.day] = int(row["daily_sequence"])
         S.insert("transport_notes", row)
         ev = S.nid("transport_note_events")
         evs: list[tuple[str, T, str | None]] = [("ISSUED", issued_at, None)]
@@ -481,6 +484,12 @@ def mk_notes(t: TenantCtx, series: dict[str, Any], specs: list[NoteSpec]) -> Non
         if not sp.cancel:
             NOTE_BY_JOB[job["id"]] = row
         ALL_NOTES.append((t, row, sp))
+    for day, last in sorted(t.daily.items(), reverse=True):
+        S.insert(
+            "note_daily_counters",
+            {"tenant_id": t.id, "issue_date": D(day), "next_value": last + 1},
+            identity=False,
+        )
 
 
 def finish_series(series: dict[str, Any]) -> None:

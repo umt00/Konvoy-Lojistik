@@ -28,6 +28,7 @@ OTHER_PROTECTED = (
     "sequence_number",
     "document_number",
     "issue_date",
+    "daily_sequence",
     "job_id",
     "series_id",
 )
@@ -172,7 +173,7 @@ def test_state_columns_remain_updatable(
 
 
 @pytest.mark.parametrize(
-    "column", ("series_code", "sequence_number", "document_number", "issue_date")
+    "column", ("series_code", "sequence_number", "document_number", "issue_date", "daily_sequence")
 )
 def test_numbering_and_identity_columns_are_protected(
     engine: Engine, create_account: Callable[..., Account], column: str
@@ -189,6 +190,7 @@ def test_numbering_and_identity_columns_are_protected(
         "sequence_number": 999,
         "document_number": "Z-000999",
         "issue_date": "2001-01-01",
+        "daily_sequence": 999,
     }
     with pytest.raises(DBAPIError) as caught, engine.begin() as connection:
         connection.execute(
