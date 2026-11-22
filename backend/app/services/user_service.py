@@ -34,7 +34,7 @@ from app.core.config import Settings
 from app.core.context import RequestContext, Role
 from app.core.envelope import ErrorDetail
 from app.core.errors import AppError, ErrorCode
-from app.core.mail import OutgoingMail, build_invite_mail, build_reset_mail
+from app.core.mail import OutgoingMail, brand_from, build_invite_mail, build_reset_mail
 from app.core.password_policy import check_password_policy
 from app.core.permissions import Permission, permissions_of
 from app.core.security import generate_account_token, hash_account_token, hash_password
@@ -330,6 +330,7 @@ class UserService:
                 to=record.user.email,
                 link=self._link("reset", issue.token),
                 ttl_minutes=self._settings.reset_ttl_minutes,
+                brand=brand_from(self._settings),
             )
 
     def reset_password(self, token: str, password: str) -> None:
@@ -438,6 +439,7 @@ class UserService:
             full_name=user.full_name,
             link=self._link("invite", token),
             ttl_hours=self._settings.invite_ttl_hours,
+            brand=brand_from(self._settings),
         )
 
     def _activate(self, users: UserRepository, user: User) -> None:

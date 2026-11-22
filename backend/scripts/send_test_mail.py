@@ -72,7 +72,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from pydantic import ValidationError
 
     from app.core.config import get_settings
-    from app.core.mail import OutgoingMail, build_login_code_mail, sender_from_settings
+    from app.core.mail import OutgoingMail, brand_from, build_login_code_mail, sender_from_settings
 
     try:
         settings = get_settings()
@@ -87,7 +87,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.sample:
         # Gerçek giriş kodu e-postasının görünümü (HTML dahil); kod yalnızca bir örnektir.
         mail = build_login_code_mail(
-            to=args.to, code="482916", ttl_minutes=settings.mfa_code_ttl_minutes
+            to=args.to,
+            code="482916",
+            ttl_minutes=settings.mfa_code_ttl_minutes,
+            brand=brand_from(settings),
         )
     else:
         mail = OutgoingMail(

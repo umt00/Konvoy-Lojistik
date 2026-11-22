@@ -26,7 +26,7 @@ from email.message import EmailMessage
 from email.utils import formataddr
 from typing import TYPE_CHECKING, Literal, Protocol
 
-from app.core.mail_templates import MailContent, render_html, render_text
+from app.core.mail_templates import DEFAULT_BRAND, Brand, MailContent, render_html, render_text
 
 if TYPE_CHECKING:
     from app.core.config import Settings
@@ -193,13 +193,27 @@ def deliver(sender: EmailSender, mail: OutgoingMail) -> None:
         logger.error("doğrulama e-postası gönderilemedi: %s", type(exc).__name__)
 
 
-def _mail(to: str, subject: str, content: MailContent) -> OutgoingMail:
+def brand_from(settings: Settings) -> Brand:
+    """Ayarlardan marka (logo adresi). Logo yoksa varsayılan metin başlığı kullanılır."""
+    if not settings.mail_logo_url:
+        return DEFAULT_BRAND
+    return Brand(logo_url=settings.mail_logo_url)
+
+
+def _mail(
+    to: str, subject: str, content: MailContent, brand: Brand = DEFAULT_BRAND
+) -> OutgoingMail:
     return OutgoingMail(
-        to=to, subject=subject, body=render_text(content), html=render_html(content)
+        to=to,
+        subject=subject,
+        body=render_text(content, brand),
+        html=render_html(content, brand),
     )
 
 
-def build_login_code_mail(*, to: str, code: str, ttl_minutes: int) -> OutgoingMail:
+def build_login_code_mail(
+    *, to: str, code: str, ttl_minutes: int, brand: Brand = DEFAULT_BRAND
+) -> OutgoingMail:
     """Giriş doğrulama kodu e-postası (Türkçe; düz metin + HTML)."""
     return _mail(
         to,
@@ -214,10 +228,13 @@ def build_login_code_mail(*, to: str, code: str, ttl_minutes: int) -> OutgoingMa
                 "Bu girişi siz yapmadıysanız kodu kimseyle paylaşmayın ve parolanızı değiştirin."
             ),
         ),
+        brand,
     )
 
 
-def build_invite_mail(*, to: str, full_name: str, link: str, ttl_hours: int) -> OutgoingMail:
+def build_invite_mail(
+    *, to: str, full_name: str, link: str, ttl_hours: int, brand: Brand = DEFAULT_BRAND
+) -> OutgoingMail:
     """Davet e-postası: kişi bağlantıya tıklayıp KENDİ parolasını belirler."""
     return _mail(
         to,
@@ -240,10 +257,13 @@ def build_invite_mail(*, to: str, full_name: str, link: str, ttl_hours: int) -> 
                 "bağlantıyı kimseyle paylaşmayın."
             ),
         ),
+        brand,
     )
 
 
-def build_reset_mail(*, to: str, link: str, ttl_minutes: int) -> OutgoingMail:
+def build_reset_mail(
+    *, to: str, link: str, ttl_minutes: int, brand: Brand = DEFAULT_BRAND
+) -> OutgoingMail:
     """Parola sıfırlama e-postası."""
     return _mail(
         to,
@@ -265,4 +285,5 @@ def build_reset_mail(*, to: str, link: str, ttl_minutes: int) -> OutgoingMail:
                 "Bağlantıyı kimseyle paylaşmayın."
             ),
         ),
+        brand,
     )

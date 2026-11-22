@@ -141,3 +141,25 @@ def test_login_throttle_defaults_and_validation() -> None:
     assert (settings.login_window_minutes, settings.login_lock_minutes) == (15, 15)
     with pytest.raises(ValidationError):
         build(login_max_failures=0)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "http://x.example/l.png",
+        "ftp://x/l.png",
+        "javascript:alert(1)",
+        'https://x/"a',
+        "https://x/ y",
+    ],
+)
+def test_logo_url_must_be_one_https_address(bad: str) -> None:
+    with pytest.raises(ValidationError, match="MAIL_LOGO_URL"):
+        build(mail_logo_url=bad)
+
+
+def test_logo_url_is_optional_and_trimmed() -> None:
+    assert build(mail_logo_url="").mail_logo_url == ""
+    assert (
+        build(mail_logo_url="  https://x.example/l.png ").mail_logo_url == "https://x.example/l.png"
+    )

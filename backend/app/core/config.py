@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     # Alıcının gördüğü gönderen adı: "Konvoy <hesap@gmail.com>". İsteğe bağlı yanıt adresi.
     mail_from_name: str = "Konvoy"
     mail_reply_to: str = ""
+    # E-posta başlığındaki marka logosu (https adresi). Boşsa metin başlığı görünür.
+    mail_logo_url: str = ""
 
     # --- Yapay zekâ: "Metinden Doldur" (P6) ---
     # ANA DÜĞME. Kapalıyken (`AI_ENABLED=false`) özellik TAMAMEN yok sayılır: ne yapay zekâ ne de
@@ -170,6 +172,16 @@ class Settings(BaseSettings):
         cleaned = value.strip()
         if cleaned and ("@" not in cleaned or any(c in cleaned for c in "\r\n<>,; ")):
             raise ValueError("MAIL_REPLY_TO geçerli tek bir e-posta adresi olmalı.")
+        return cleaned
+
+    @field_validator("mail_logo_url")
+    @classmethod
+    def logo_url_must_be_https(cls, value: str) -> str:
+        cleaned = value.strip()
+        if cleaned and (
+            not cleaned.startswith("https://") or any(c in cleaned for c in ' \r\n"<>')
+        ):
+            raise ValueError("MAIL_LOGO_URL https:// ile başlayan tek bir adres olmalı.")
         return cleaned
 
     @field_validator("app_public_url")

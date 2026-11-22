@@ -40,7 +40,7 @@ from app.core.clock import utc_now_naive
 from app.core.config import Settings
 from app.core.context import RequestContext, Role
 from app.core.errors import AppError, ErrorCode
-from app.core.mail import OutgoingMail, build_login_code_mail
+from app.core.mail import OutgoingMail, brand_from, build_login_code_mail
 from app.core.request_meta import current_client_ip
 from app.core.security import (
     MfaChallengeClaims,
@@ -459,7 +459,10 @@ class AuthService:
             now + timedelta(minutes=settings.mfa_code_ttl_minutes),
         )
         mail = build_login_code_mail(
-            to=user.email, code=code, ttl_minutes=settings.mfa_code_ttl_minutes
+            to=user.email,
+            code=code,
+            ttl_minutes=settings.mfa_code_ttl_minutes,
+            brand=brand_from(settings),
         )
         return _CodeIssue(mail=mail, retry_after_seconds=settings.mfa_resend_cooldown_seconds)
 

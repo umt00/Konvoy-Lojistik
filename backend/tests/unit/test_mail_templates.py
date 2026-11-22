@@ -6,8 +6,13 @@ import re
 
 import pytest
 
-from app.core.mail import build_invite_mail, build_login_code_mail, build_reset_mail
-from app.core.mail_templates import MailContent, render_html, render_text
+from app.core.mail import (
+    brand_from,
+    build_invite_mail,
+    build_login_code_mail,
+    build_reset_mail,
+)
+from app.core.mail_templates import Brand, MailContent, render_html, render_text
 
 LINK = "https://konvoy.example/#invite=" + "A" * 43
 
@@ -91,3 +96,73 @@ def test_html_is_a_complete_document_with_language_and_viewport() -> None:
 def test_code_never_appears_in_repr() -> None:
     mail = build_login_code_mail(to="a@x.com", code="042917", ttl_minutes=10)
     assert "042917" not in repr(mail)
+
+
+# ------------------------------------------------------------------ marka: logo, renk, karanlık mod
+
+LOGO = "https://konvoy.example/brand/logo-email.png"
+CONTENT = MailContent(preheader="x", greeting="Merhaba", intro="Selam")
+
+
+def test_without_a_logo_the_header_is_the_text_wordmark() -> None:
+    html = render_html(CONTENT)
+    assert "<img" not in html and "KONVOY" in html
+
+
+def test_a_configured_logo_is_shown_with_the_brand_name_as_alt_text() -> None:
+    html = render_html(CONTENT, Brand(logo_url=LOGO))
+    assert f'<img src="{LOGO}" alt="Konvoy"' in html  # resim engellenirse ad görünür
+    assert "KONVOY" not in html  # logo varken metin başlığı yok
+    assert html.count("<img") == 1  # tek harici resim: logo
+
+
+@pytest.mark.parametrize("bad", ["http://x.example/logo.png", "javascript:alert(1)", "//x/l.png"])
+def test_logo_must_be_https(bad: str) -> None:
+    with pytest.raises(ValueError, match="https"):
+        render_html(CONTENT, Brand(logo_url=bad))
+
+
+def test_brand_name_and_logo_url_are_escaped() -> None:
+    html = render_html(CONTENT, Brand(name='<b>"X"</b>', logo_url=LOGO + '?a="><script>'))
+    assert "<b>" not in html and "<script>" not in html
+    assert "&lt;b&gt;" in html
+
+
+def test_brand_colors_come_from_one_place() -> None:
+    html = render_html(CONTENT, Brand(color_accent="#ff0000", color_brand="#00aa00"))
+    assert "#ff0000" in html and "#00aa00" in html
+    assert "#2563eb" not in html  # varsayılan vurgu rengi kalmadı
+
+
+def test_default_is_always_light_even_for_dark_mode_viewers() -> None:
+    html = render_html(MailContent(preheader="x", greeting="M", intro="S", code="123456"))
+    assert "prefers-color-scheme" not in html  # karanlık stil yok
+    assert 'name="color-scheme" content="light"' in html
+    assert "color-scheme: light" in html
+    assert "@media only screen and (max-width:620px)" in html  # telefon uyumu durur
+    # Satır içi stil (her istemcide geçerli) açık renkleri taşır.
+    assert 'style="margin:0;padding:0;background:#f3f4f6;"' in html
+    assert "font-size:34px" in html
+
+
+def test_dark_mode_can_be_switched_on_explicitly() -> None:
+    html = render_html(CONTENT, Brand(follow_dark_mode=True))
+    assert "@media (prefers-color-scheme: dark)" in html
+    assert 'name="color-scheme" content="light dark"' in html
+    assert "@media only screen and (max-width:620px)" in html
+
+
+def test_brand_from_settings_only_sets_a_logo_when_configured() -> None:
+    class Cfg:
+        mail_logo_url = ""
+
+    assert brand_from(Cfg()).logo_url is None  # type: ignore[arg-type]
+    Cfg.mail_logo_url = LOGO
+    mail = build_login_code_mail(
+        to="a@x.com",
+        code="123456",
+        ttl_minutes=10,
+        brand=brand_from(Cfg()),  # type: ignore[arg-type]
+    )
+    assert mail.html is not None and LOGO in mail.html
+    assert LOGO not in mail.body  # düz metinde logo yok
