@@ -1,6 +1,6 @@
 # ERD: FTL Platformu (otomatik üretildi)
 
-> Kaynak: `ftl` veritabanının katalog görünümleri, 15 migration uygulanmış.
+> Kaynak: `ftl` veritabanının katalog görünümleri, 16 migration uygulanmış.
 > Bu dosyayı elle düzenleme. Yeniden üret: `scripts/generate_erd.py`.
 > Tarayıcıda görmek için: `erd.html` dosyasını aç.
 
@@ -161,6 +161,11 @@ erDiagram
         datetime2 locked_until "null"
         datetime2 updated_at
     }
+    note_daily_counters {
+        bigint tenant_id PK,FK
+        date issue_date PK
+        int next_value
+    }
     note_series {
         bigint id PK
         bigint tenant_id FK
@@ -275,6 +280,7 @@ erDiagram
         nvarchar_20 template_version
         datetime2 created_at
         bigint created_by FK "null"
+        int daily_sequence
         snapshot ss_columns "30 frozen ss_* columns"
     }
     users {
@@ -335,6 +341,7 @@ erDiagram
 | ledger_entries | tenant_id | tenants | required |
 | login_codes | tenant_id | tenants | required |
 | login_codes | tenant_id, user_id | users | required |
+| note_daily_counters | tenant_id | tenants | required |
 | note_series | tenant_id, created_by | users | optional |
 | note_series | tenant_id | tenants | required |
 | parties | tenant_id, created_by | users | optional |

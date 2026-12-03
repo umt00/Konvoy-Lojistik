@@ -169,6 +169,28 @@ def test_note_series_are_gapless_and_counters_match(scratch: Engine) -> None:
         assert numbers == [f"S-{today_istanbul().year}-{i:06d}" for i in range(1, jobs + 1)]
 
 
+def test_daily_sequences_are_gapless_per_company_day_and_counters_match(scratch: Engine) -> None:
+    groups = rows(
+        scratch,
+        "SELECT tenant_id, issue_date, COUNT(*) n, MIN(daily_sequence) lo, MAX(daily_sequence) hi, "
+        "COUNT(DISTINCT daily_sequence) d FROM transport_notes GROUP BY tenant_id, issue_date",
+    )
+    assert groups
+    for g in groups:
+        # iptal edilenler dahil: 1..n, boşluksuz ve çiftsiz
+        assert (g["lo"], g["hi"], g["d"]) == (1, g["n"], g["n"]), g
+        nxt = one(
+            scratch,
+            "SELECT next_value FROM note_daily_counters WHERE tenant_id=:t AND issue_date=:d",
+            t=g["tenant_id"],
+            d=g["issue_date"],
+        )
+        assert nxt == g["n"] + 1
+    assert one(scratch, "SELECT COUNT(*) FROM note_daily_counters") == len(
+        groups
+    )  # fazladan satır yok
+
+
 def test_every_job_has_the_note_its_status_requires(scratch: Engine) -> None:
     for j in rows(
         scratch,
@@ -405,6 +427,7 @@ def _continue_work(scratch: Engine, engine: Engine) -> None:
         # 1) Hazır taslak seferin irsaliyesi kesilir: koçanın SIRADAKİ numarası (A-001222).
         note, new = NoteService(s).issue_note(op, job_id(scratch, f"S-{YEAR}-000020", t))
         assert new and note.document_number == "A-001222"
+        assert note.daily_sequence == 1  # bugün ilk irsaliye (seed'de bugüne ait belge yok)
         # 2) Yolda olan sefer teslim edilir.
         TransportService(s).deliver(op, job_id(scratch, f"S-{YEAR}-000017", t))
 

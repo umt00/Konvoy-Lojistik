@@ -124,6 +124,7 @@ def note_out(note: TransportNote, job_number: str) -> NoteOut:
         document_number=note.document_number,
         series_code=note.series_code,
         sequence_number=note.sequence_number,
+        daily_sequence=note.daily_sequence,
         issue_date=note.issue_date,
         issued_at=note.issued_at,
         issued_by=note.issued_by,
@@ -146,6 +147,7 @@ def _summary(row: NoteRow) -> NoteSummary:
         job_number=row.job_number,
         status=note.status,  # type: ignore[arg-type]
         document_number=note.document_number,
+        daily_sequence=note.daily_sequence,
         issue_date=note.issue_date,
         print_count=note.print_count,
         shipper_title=note.ss_shipper_title,
@@ -326,6 +328,7 @@ class NoteService:
 
             # 7) Snapshot ile belge (BR-NOTE-05) + olay + sefer durumu: aynı transaction
             issue_date = today_istanbul()
+            daily_sequence = self._numbers.next_daily_sequence(tenant_id, issue_date)
             snapshot = build_snapshot(
                 carrier=carrier,
                 job=job,
@@ -343,6 +346,7 @@ class NoteService:
                     sequence_number=sequence,
                     document_number=document_number,
                     issue_date=issue_date,
+                    daily_sequence=daily_sequence,
                     issued_by=ctx.user_id,
                     idempotency_key=key,
                     template_version=TEMPLATE_VERSION,
@@ -369,6 +373,7 @@ class NoteService:
                             "series_code": series.series_code,
                             "sequence_number": sequence,
                             "issue_date": issue_date,
+                            "daily_sequence": daily_sequence,
                         }
                     ),
                     **detail(job_number=job.job_number),
@@ -457,6 +462,7 @@ class NoteService:
             return PrintData(
                 note_id=note.id,
                 document_number=note.document_number,
+                daily_sequence=note.daily_sequence,
                 template_version=note.template_version,
                 print_count=note.print_count,
                 is_reprint=is_reprint,

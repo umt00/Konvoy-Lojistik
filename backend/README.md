@@ -288,3 +288,18 @@ her istek       ->  JWT'yi doğrula  ->  kullanıcıyı veritabanıyla TEKRAR do
 * Davette "bu e-posta zaten kayıtlı" bilgisi sızmasın diye hata genel tutulur; yönetici gerçek nedeni görmez (bilinçli ödünleşim).
 * Authenticator uygulaması (TOTP) ve kurtarma kodları yok.
 * Uygulama veritabanına `sa` ile bağlanıyor; canlıdan önce kısıtlı hesap (rol `008`, hesap `scripts/create_db_user.py`; ortak ortam kitinde zaten kullanılır).
+
+## Testler çok yavaşsa ya da "takılmış" görünüyorsa
+
+Docker'ın sanal makinesi günlerce açık kalınca disk yazma gecikmesi bozulabilir; testler 5-10 kat
+yavaşlar ve takılmış gibi görünür (kod hatası değildir). Önce ortamı ölçün:
+
+```bash
+scripts/dbhealth.sh          # Docker + SQL Server + disk yazma hızı; yavaşsa söyler
+scripts/dbhealth.sh --fix    # yavaş/bozuksa Docker Desktop'ı TAMAMEN yeniden başlatır (macOS)
+```
+
+`docker restart` yetmez; Docker Desktop'ın kendisi kapatılıp açılmalıdır (`--fix` bunu yapar).
+Uzun bir test koşusunu arka planda başlatacaksanız `nohup` yerine `bash -c "source scripts/_env.sh && ..."`
+kullanın: macOS `nohup` çalıştırırken ODBC için gereken ortam değişkenini siler ve testler
+"SQL Server'a bağlanılamadı" diye atlanır.

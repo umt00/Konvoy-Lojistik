@@ -46,3 +46,13 @@
     Diyelim ki koçanın son numarası kullanıldı
     Eğer yeni irsaliye düzenlenmek istenirse
     O zaman "SERIES_EXHAUSTED" hatası döner
+
+  Senaryo: AT-29 İrsaliyenin günlük sırası
+    Diyelim ki aynı gün şirket üç irsaliye düzenledi
+    O zaman formdaki "Sıra" 1, 2 ve 3 olur
+    Ve ertesi gün yeniden 1'den başlar
+    Ve bozulup iptal edilen irsaliye de sayılır, yeniden kesilen sonraki sırayı alır
+    Ve 20 irsaliye aynı anda kesilse bile sıralar çiftsiz ve boşluksuz kalır
+    Ve hata olursa sıra geri alınır
+    Ve bir kez yazılan sıra sonradan değiştirilemez
+

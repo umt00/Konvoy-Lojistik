@@ -33,6 +33,9 @@ class TransportNote(TenantOwned, Base):
         Unicode(20), nullable=False, server_default=text("'ISSUED'")
     )
     issue_date: Mapped[date] = mapped_column(Date, nullable=False)  # düzenleme tarihi (yerel)
+    # "Sıra": o gün şirketin düzenlediği irsaliyelerin kaçıncısı (016). Şirket geneli, iptaller
+    # dahil, boşluksuz; sp_next_daily_sequence verir, DEĞİŞMEZDİR (trigger korur).
+    daily_sequence: Mapped[int] = mapped_column(Integer, nullable=False)
     issued_at: Mapped[datetime] = mapped_column(
         DATETIME2_0, nullable=False, server_default=text("SYSUTCDATETIME()")
     )

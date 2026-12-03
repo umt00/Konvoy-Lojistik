@@ -10,6 +10,8 @@ kabul edilir (BR-JOB-02), yalnızca benzersizlik şarttır.
 
 from __future__ import annotations
 
+from datetime import date
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -20,6 +22,10 @@ _CALL = text(
     "SELECT @v AS value"
 )
 
+
+_NEXT_DAILY = text(
+    "DECLARE @v INT; EXEC dbo.sp_next_daily_sequence :tenant, :day, @v OUTPUT; SELECT @v AS value"
+)
 
 _ALLOCATE_NOTE = text(
     "DECLARE @v INT; EXEC dbo.sp_allocate_note_number :tenant, :series, @v OUTPUT; "
@@ -47,6 +53,17 @@ class NumberingService:
     def next_invoice_number(self, tenant_id: int, invoice_year: int) -> str:
         """`F-{yıl}-{4 hane}`. Yıl, FATURA TARİHİNİN yılıdır (D4); P4'te kullanılır."""
         return f"F-{invoice_year}-{self._next(tenant_id, 'INVOICE', invoice_year):04d}"
+
+    def next_daily_sequence(self, tenant_id: int, issue_date: date) -> int:
+        """İrsaliyenin "Sıra" numarası: o gün şirketin kaçıncı irsaliyesi (1'den, boşluksuz).
+
+        Çağıranın transaction'ında artar; iş geri alınırsa sıra da geri alınır. İptal edilen
+        irsaliyeler sayılmaya devam eder. Yeni gün ilk çağrıda 1 verir.
+        """
+        value = self._session.execute(
+            _NEXT_DAILY, {"tenant": tenant_id, "day": issue_date}
+        ).scalar_one()
+        return int(value)
 
     def allocate_note_number(self, tenant_id: int, series_id: int) -> int:
         """Koçandan SIRADAKİ fiziksel numarayı alır (ADR-04). Boşluksuz olmak ZORUNDADIR.
