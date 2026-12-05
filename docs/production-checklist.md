@@ -77,8 +77,8 @@
 | DB-06 Audit değiştirilemez | ✅ | `010_audit_log.sql` append-only tetikleyici. | — |
 | OBS-01 Yapısal log | ✅ | `core/logging_setup.py`: prod'da tek satır JSON (ts, level, logger, msg, request_id, exc); uvicorn log'ları da aynı biçimde. `LOG_FORMAT` ile seçilir. Test: `tests/unit/test_logging_setup.py` | G |
 | OBS-03 Liveness / readiness | ✅ | `/health/live` (DB'ye gitmez) ve `/health` (hazırlık, DB dahil; kurulum betikleri ve Docker healthcheck). Test: `test_liveness_does_not_touch_the_database` | G |
-| TEST-02 Coverage tabanı | ❌ | Ölçülmüyor. | H |
-| TEST-06 Rastgele sıra | ❌ | Yok. | H |
+| TEST-02 Coverage tabanı | ⚠️ | Ölçüm kuruldu (`pytest-cov`, `scripts/test.sh --cov`, satır+dal). Yalnız birim testleriyle %65. Taban (`fail_under`) sondaki tam koşuda ölçülen değere göre konacak. | H |
+| TEST-06 Rastgele sıra | ✅ | `pytest-randomly`: her koşu karışık sırada; birim testleri 5 farklı tohumla, 6 entegrasyon dosyası 2 tohumla geçti. Tekrar için `--randomly-seed=N`. | H |
 | BCK-02 RPO/RTO yazılı | ❌ | Yok. | I |
 | PROC-04 Olay müdahale planı | ⚠️ | "Oturumları düşür" komutu var: `scripts/revoke_sessions.py` (kullanıcı / şirket / herkes). Yazılı plan ve tatbikat yok. | H |
 

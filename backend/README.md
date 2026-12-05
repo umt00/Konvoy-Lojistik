@@ -233,7 +233,13 @@ e-posta sağlayıcısı kullan; Gmail yalnızca deneme içindir.
 ```bash
 scripts/test.sh tests/unit         # veritabanı gerekmez
 scripts/test.sh                    # hepsi; entegrasyon testleri gerçek SQL Server ister, ulaşılamazsa ATLANIR
+scripts/test.sh --cov              # + kapsam raporu (app/ altında satır ve dal kapsamı)
 ```
+
+**Rastgele sıra (TEST-06):** testler her çalışmada karışık sırayla koşar (`pytest-randomly`); birbirine gizlice
+bağımlı test bu yolla ortaya çıkar. Çıktının başındaki `Using --randomly-seed=N` satırı, başarısız bir sırayı
+aynen tekrarlamak içindir: `scripts/test.sh -p randomly --randomly-seed=N`. Geçici olarak kapatmak:
+`-p no:randomly`.
 
 Testlerde gerçek e-posta GİTMEZ (sahte gönderici) ve `JWT_SECRET` her çalışmada rastgele üretilir.
 
