@@ -29,6 +29,7 @@ from app.core.security import hash_password
 from app.main import create_app
 from app.models import Tenant, User
 from tests.db_guard import unsafe_test_database
+from tests.integration.harness_scope import build_harness_engine
 from tests.integration.sql_helpers import purge_audit_log, purge_tenant_domain_data
 
 TEST_PASSWORD = "Test-Parola-123!"
@@ -59,9 +60,13 @@ def settings() -> Settings:
 
 @pytest.fixture(scope="session")
 def engine(settings: Settings) -> Engine:
-    del settings  # yalnızca ayarların önce yüklenmesini garanti eder
+    """Testlerin KENDİ kurulum/temizlik bağlantıları: sistem kapsamında (bkz. harness_scope).
+
+    Uygulama bu havuzu kullanmaz; API çağrıları şirket duvarının (RLS) tam arkasında çalışır.
+    """
     try:
-        eng = get_engine()
+        get_engine()  # uygulamanın havuzu da aynı ayarlarla hazır olsun
+        eng = build_harness_engine(settings)
         with eng.connect() as connection:
             connection.execute(text("SELECT 1"))
     except Exception as exc:

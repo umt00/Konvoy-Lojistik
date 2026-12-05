@@ -9,11 +9,12 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.db import build_engine
+from app.core.db import build_engine, get_engine
 from app.core.tenant_scope import bind_tenant, system_scope
 
 READ_CONTEXT = text(
@@ -26,6 +27,13 @@ PREDICATE = text("SELECT COUNT(*) FROM security.fn_tenant_access(:tenant)")
 TENANT_KEY_OVERRIDES = {"tenants": "id"}
 # Şirkete ait olmayan tablolar (bilinçli olarak politika dışında).
 NOT_TENANT_OWNED = {"schema_migrations", "login_throttle"}
+
+
+@pytest.fixture
+def app_engine(engine: Engine) -> Engine:
+    """UYGULAMANIN havuzu (testlerin sistem kapsamlı `engine` havuzu değil)."""
+    del engine  # sunucunun hazır olduğunu garanti eder
+    return get_engine()
 
 
 def _context(session: Session) -> tuple[int | None, str | None, int]:
@@ -89,10 +97,10 @@ def test_policy_is_installed_switched_off_until_the_app_is_wired(engine: Engine)
 # ---------------------------------------------------------------------- kural fonksiyonu
 
 
-def test_predicate_passes_only_the_bound_tenant_or_system_scope(engine: Engine) -> None:
-    with Session(engine) as session, session.begin():
+def test_predicate_passes_only_the_bound_tenant_or_system_scope(app_engine: Engine) -> None:
+    with Session(app_engine) as session, session.begin():
         assert session.scalar(PREDICATE, {"tenant": 5}) == 0  # etiket yok: kimse
-    with Session(engine) as session, session.begin():
+    with Session(app_engine) as session, session.begin():
         bind_tenant(session, 5)
         assert session.scalar(PREDICATE, {"tenant": 5}) == 1
         assert session.scalar(PREDICATE, {"tenant": 6}) == 0
@@ -104,29 +112,29 @@ def test_predicate_passes_only_the_bound_tenant_or_system_scope(engine: Engine) 
 # ---------------------------------------------------------------------- etiketin taşınması
 
 
-def test_tenant_bound_before_the_transaction_is_written_at_begin(engine: Engine) -> None:
-    with Session(engine) as session:
+def test_tenant_bound_before_the_transaction_is_written_at_begin(app_engine: Engine) -> None:
+    with Session(app_engine) as session:
         bind_tenant(session, 41)
         with session.begin():
             assert _context(session)[:2] == (41, None)
 
 
-def test_tenant_bound_inside_an_open_transaction_is_written_at_once(engine: Engine) -> None:
-    with Session(engine) as session, session.begin():
+def test_tenant_bound_inside_an_open_transaction_is_written_at_once(app_engine: Engine) -> None:
+    with Session(app_engine) as session, session.begin():
         assert _context(session)[:2] == (None, None)
         bind_tenant(session, 42)
         assert _context(session)[:2] == (42, None)
 
 
-def test_system_scope_is_written_and_removed(engine: Engine) -> None:
-    with Session(engine) as session, session.begin():
+def test_system_scope_is_written_and_removed(app_engine: Engine) -> None:
+    with Session(app_engine) as session, session.begin():
         with system_scope(session):
             assert _context(session)[:2] == (None, "system")
         assert _context(session)[:2] == (None, None)
 
 
-def test_every_new_transaction_rewrites_the_label(engine: Engine) -> None:
-    with Session(engine) as session:
+def test_every_new_transaction_rewrites_the_label(app_engine: Engine) -> None:
+    with Session(app_engine) as session:
         bind_tenant(session, 43)
         with session.begin():
             assert _context(session)[:2] == (43, None)
@@ -184,3 +192,22 @@ def test_label_is_cleared_after_a_failed_transaction(settings: Settings) -> None
             assert (row[0], row[1]) == (None, None)
     finally:
         private.dispose()
+
+
+# ---------------------------------------------------------------------- test altyapısı
+
+
+def test_test_harness_pool_is_system_scope_but_the_app_pool_is_not(
+    engine: Engine, app_engine: Engine
+) -> None:
+    """Testlerin kurulum havuzu tüm şirketleri görür; uygulamanın havuzu etiketsiz hiçbir şeyi."""
+    assert engine is not app_engine
+    with engine.connect() as connection:
+        assert connection.execute(READ_CONTEXT).one()[:2] == (None, "system")
+    with Session(engine) as session, session.begin():
+        assert _context(session)[:2] == (None, "system")  # bağlanmamış test Session'ı
+    with Session(engine) as session, session.begin():
+        bind_tenant(session, 47)
+        assert _context(session)[:2] == (47, None)  # bağlanmış: uygulama gibi
+    with app_engine.connect() as connection:
+        assert connection.execute(READ_CONTEXT).one()[:2] == (None, None)

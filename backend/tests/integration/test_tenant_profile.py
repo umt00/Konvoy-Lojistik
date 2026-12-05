@@ -18,6 +18,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.context import RequestContext, Role
+from app.core.db import get_engine
 from app.core.errors import AppError, ErrorCode
 from app.core.logo import MAX_LOGO_BYTES
 from app.schemas.tenant import TenantUpdate
@@ -498,7 +499,8 @@ class TestStorage:
         def capture(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
             statements.append(statement)
 
-        event.listen(engine, "before_cursor_execute", capture)
+        app_engine = get_engine()  # uygulamanın havuzu (testlerin `engine` havuzu değil)
+        event.listen(app_engine, "before_cursor_execute", capture)
         try:
             client.get(TENANT, headers=headers)
             profile_sql = " ".join(statements)
@@ -509,7 +511,7 @@ class TestStorage:
             client.get(LOGO, headers=headers)
             logo_sql = " ".join(statements)
         finally:
-            event.remove(engine, "before_cursor_execute", capture)
+            event.remove(app_engine, "before_cursor_execute", capture)
 
         assert "logo_data" not in profile_sql, "profil okuması logo baytlarını da çekti"
         assert "logo_data" not in login_sql, "giriş logo baytlarını da çekti"

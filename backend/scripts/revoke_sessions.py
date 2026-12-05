@@ -43,20 +43,19 @@ def apply(args: argparse.Namespace) -> str:
     from sqlalchemy.orm import Session
 
     from app.core.db import get_engine
+    from app.core.tenant_scope import system_scope
     from app.models import Tenant
     from app.repositories.user_repository import LoginLookupRepository, UserRepository
     from app.services.audit_service import AuditAction, AuditEntity, AuditService, detail
 
-    with Session(get_engine()) as session, session.begin():
-        audit = AuditService(session)
-
-        if args.email:
+    if args.email:
+        with Session(get_engine()) as session, session.begin():
             record = LoginLookupRepository(session).get_by_email(args.email.strip().lower())
             if record is None:
                 raise SystemExit(f"Kullanıcı bulunamadı: {args.email}")
             user = record.user
             UserRepository(session, user.tenant_id).revoke_sessions(user.id)
-            audit.record(
+            AuditService(session).record(
                 tenant_id=user.tenant_id,
                 actor=None,  # komut satırı: biz
                 action=AuditAction.SESSIONS_REVOKED,
@@ -66,26 +65,30 @@ def apply(args: argparse.Namespace) -> str:
             )
             return f"{args.email}: oturumları düşürüldü."
 
-        statement = select(Tenant)
+    # Şirket listesi sistem kapsamında okunur (RLS); her şirket KENDİ Session'ında işlenir: bir
+    # Session tek şirkete bağlıdır (tenant_scope). Bir şirkette hata olursa öncekiler düşmüş kalır.
+    with Session(get_engine()) as session, session.begin(), system_scope(session):
+        statement = select(Tenant.id, Tenant.code)
         if args.tenant_code:
             statement = statement.where(Tenant.code == args.tenant_code)
-        tenants = list(session.scalars(statement.order_by(Tenant.code)))
-        if not tenants:
-            raise SystemExit(f"Şirket bulunamadı: {args.tenant_code}")
+        tenants = session.execute(statement.order_by(Tenant.code)).all()
+    if not tenants:
+        raise SystemExit(f"Şirket bulunamadı: {args.tenant_code}")
 
-        lines = []
-        for tenant in tenants:
-            count = UserRepository(session, tenant.id).revoke_all_sessions()
-            audit.record(
-                tenant_id=tenant.id,
+    lines = []
+    for tenant_id, code in tenants:
+        with Session(get_engine()) as session, session.begin():
+            count = UserRepository(session, tenant_id).revoke_all_sessions()
+            AuditService(session).record(
+                tenant_id=tenant_id,
                 actor=None,
                 action=AuditAction.SESSIONS_REVOKED,
                 entity_type=AuditEntity.TENANT,
-                entity_id=tenant.id,
+                entity_id=tenant_id,
                 changes=detail(scope="tenant" if args.tenant_code else "all", users=count),
             )
-            lines.append(f"{tenant.code}: {count} kullanıcının oturumu düşürüldü.")
-        return "\n".join(lines)
+        lines.append(f"{code}: {count} kullanıcının oturumu düşürüldü.")
+    return "\n".join(lines)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

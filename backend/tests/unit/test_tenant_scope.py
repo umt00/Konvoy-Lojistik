@@ -6,6 +6,9 @@ Etiketin bağlantıya gerçekten yazıldığı ve havuzda sızmadığı entegras
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 from sqlalchemy.orm import Session
 
@@ -94,3 +97,53 @@ def test_migrate_enters_system_scope_before_anything_else() -> None:
 
     migrate.run_migrate(Conn(), [])  # type: ignore[arg-type, unused-ignore]
     assert executed[0] == migrate.SYSTEM_SCOPE_SQL
+
+
+# ---------------------------------------------------------------- sistem kapsamı nerede açılır
+
+APP_DIR = Path(__file__).resolve().parents[2] / "app"
+# Şirket bilinmeden yapılması ZORUNLU olan iş: yalnız bu iki metot (yeni yer eklemek bilinçli
+# bir karardır ve bu listeye yazılır).
+ALLOWED_SYSTEM_SCOPE = {
+    ("repositories/user_repository.py", "LoginLookupRepository.get_by_email"),
+    (
+        "repositories/account_token_repository.py",
+        "AccountTokenLookupRepository.get_by_hash_for_update",
+    ),
+}
+
+
+def _system_scope_calls() -> set[tuple[str, str]]:
+    found: set[tuple[str, str]] = set()
+    for path in APP_DIR.rglob("*.py"):
+        relative = path.relative_to(APP_DIR).as_posix()
+        if relative == "core/tenant_scope.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for cls in [None, *[n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)]]:
+            body = tree.body if cls is None else cls.body
+            for func in body:
+                if not isinstance(func, ast.FunctionDef):
+                    continue
+                for node in ast.walk(func):
+                    if (
+                        isinstance(node, ast.Call)
+                        and getattr(node.func, "id", None) == "system_scope"
+                    ):
+                        owner = f"{cls.name}.{func.name}" if cls else func.name
+                        found.add((relative, owner))
+    return found
+
+
+def test_system_scope_is_opened_only_in_the_allowed_lookups() -> None:
+    assert _system_scope_calls() == ALLOWED_SYSTEM_SCOPE
+
+
+def test_only_tenant_scope_writes_the_session_context() -> None:
+    offenders = [
+        path.relative_to(APP_DIR).as_posix()
+        for path in APP_DIR.rglob("*.py")
+        if "sp_set_session_context" in path.read_text(encoding="utf-8")
+        and path.name != "tenant_scope.py"
+    ]
+    assert offenders == []

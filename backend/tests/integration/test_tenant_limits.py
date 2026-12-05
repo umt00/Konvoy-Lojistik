@@ -303,13 +303,16 @@ def test_ai_can_be_switched_off_for_one_company_only(
     def ctx(account: Account) -> RequestContext:
         return RequestContext(account.user_id, account.tenant_id, Role.OPERATOR, account.email)
 
+    # Her şirket kendi Session'ında: bir Session tek şirkete bağlanır (RLS, tenant_scope).
+    with Session(engine) as session:
+        assert AiService(session, enabled=True, llm=None).status(ctx(on)).enabled is True
     with Session(engine) as session:
         service = AiService(session, enabled=True, llm=None)
-        assert service.status(ctx(on)).enabled is True
         assert service.status(ctx(off)).enabled is False
         with pytest.raises(AppError) as caught:
             service.parse_dispatch(ctx(off), "34 ABC 123 ile 26 ton çimento")
         assert caught.value.code == ErrorCode.NOT_FOUND
+    with Session(engine) as session:
         # Sunucu düğmesi kapalıysa firma ayarı ne olursa olsun kapalı.
         assert AiService(session, enabled=False, llm=None).status(ctx(on)).enabled is False
 

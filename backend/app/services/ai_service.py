@@ -26,6 +26,7 @@ from app.core.clock import today_istanbul
 from app.core.context import RequestContext
 from app.core.errors import AppError, ErrorCode
 from app.core.permissions import Permission
+from app.core.tenant_scope import bind_tenant
 from app.models.tenant import Tenant
 from app.schemas.ai import AiStatus, DispatchDraft
 from app.services.guards import require
@@ -52,6 +53,7 @@ class AiService:
         """Sunucu düğmesi (AI_ENABLED) VE firma ayarı (tenants.ai_enabled, 015) birlikte açık mı."""
         if not self._enabled:
             return False
+        bind_tenant(self._session, ctx.tenant_id)  # RLS etiketi (tenants satırı)
         with self._session.begin():  # kısa OKUMA
             flag = self._session.execute(
                 select(Tenant.ai_enabled).where(Tenant.id == ctx.tenant_id)

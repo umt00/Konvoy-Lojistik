@@ -3,7 +3,9 @@
 Üç savunma katmanı vardır:
   1. API      : tenant_id yalnızca JWT'den gelir (RequestContext).
   2. Repository (BURASI): her sorguya `WHERE tenant_id = :tid` otomatik eklenir.
-  3. Veritabanı: bileşik yabancı anahtarlar (database/migrations/002).
+  3. Veritabanı: bileşik yabancı anahtarlar (database/migrations/002) ve satır düzeyi güvenlik
+     (RLS, migration 018): repository oluşturulurken Session'ı aynı şirkete bağlar
+     (`bind_tenant`); veritabanı da yalnız o şirketin satırlarını gösterir.
 
 `tenant_id` repository NESNESİNE bağlanır; yani metot çağıran "tenant_id'yi unutamaz". Başka
 tenant'a ait bir kaydı sormak sonuç olarak `None` döndürür; üst katman bunu `404 NOT_FOUND`
@@ -20,6 +22,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
+from app.core.tenant_scope import bind_tenant
 from app.models.base import TenantOwned
 
 
@@ -41,6 +44,7 @@ class TenantRepository[M: TenantOwned]:
     model: type[M]
 
     def __init__(self, session: Session, tenant_id: int) -> None:
+        bind_tenant(session, tenant_id)  # RLS etiketi; başka şirkete bağlı Session'da hata verir
         self._session = session
         self._tenant_id = tenant_id
 

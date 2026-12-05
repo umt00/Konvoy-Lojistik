@@ -7,7 +7,9 @@
   * `LoginLookupRepository` : tenant'sız. YALNIZCA giriş (login) için. Giriş anında şirket henüz
                               bilinmez; e-posta TÜM sistemde benzersiz olduğu için kullanıcıyı
                               e-postayla buluruz. Projedeki tek bilinçli "tenant'sız" sorgu budur;
-                              başka yerde kullanılmaz.
+                              başka yerde kullanılmaz. Sorgu, veritabanı şirket duvarını (RLS)
+                              `system_scope` ile YALNIZ kendi süresince açar; Session'ı bir
+                              şirkete bağlamaz (çağıran, bulduğu kullanıcının şirketiyle bağlar).
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from typing import Any, cast
 from sqlalchemy import CursorResult, Select, case, exists, func, select, true, update
 from sqlalchemy.orm import Session
 
+from app.core.tenant_scope import system_scope
 from app.models.account_token import PURPOSE_INVITE, AccountToken
 from app.models.tenant import Tenant
 from app.models.user import User
@@ -225,9 +228,10 @@ class LoginLookupRepository:
         self._session = session
 
     def get_by_email(self, email: str) -> UserRecord | None:
-        row = self._session.execute(
-            select(User, Tenant.is_active)
-            .join(Tenant, Tenant.id == User.tenant_id)
-            .where(User.email == email)
-        ).one_or_none()
+        with system_scope(self._session):
+            row = self._session.execute(
+                select(User, Tenant.is_active)
+                .join(Tenant, Tenant.id == User.tenant_id)
+                .where(User.email == email)
+            ).one_or_none()
         return UserRecord(user=row[0], tenant_active=bool(row[1])) if row else None

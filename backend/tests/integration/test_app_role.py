@@ -111,6 +111,8 @@ def test_account_can_do_the_daily_work(app_login: AppLogin, cleanup_tenants: lis
     cleanup_tenants.append(code)
     with app_login.connect() as connection:
         cursor = connection.cursor()
+        # Şirket açmak sistem işidir (RLS, migration 018): betikler de aynı kapsamı açar.
+        cursor.execute("EXEC sys.sp_set_session_context N'konvoy_scope', N'system'")
         cursor.execute(  # ekleme
             "INSERT INTO tenants (code, title, tax_office, tax_number, address) "
             "VALUES (?, N'Rol Testi', N'VD', '1234567890', N'Adres')",

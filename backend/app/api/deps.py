@@ -25,6 +25,7 @@ from app.core.db import get_session
 from app.core.errors import AppError, ErrorCode
 from app.core.mail import EmailSender, sender_from_settings
 from app.core.permissions import Permission, permissions_of
+from app.core.tenant_scope import bind_tenant
 from app.services.ai_service import AiService
 from app.services.audit_query_service import AuditQueryService
 from app.services.auth_service import AuthService
@@ -94,9 +95,17 @@ def get_bearer_token(
 BearerToken = Annotated[str, Depends(get_bearer_token)]
 
 
-def get_current_context(token: BearerToken, service: AuthServiceDep) -> RequestContext:
-    """Token'ı doğrular ve isteği yapan kullanıcının bağlamını (id, tenant, rol) döndürür."""
-    return service.resolve_context(token)
+def get_current_context(
+    token: BearerToken, service: AuthServiceDep, session: SessionDep
+) -> RequestContext:
+    """Token'ı doğrular ve isteği yapan kullanıcının bağlamını (id, tenant, rol) döndürür.
+
+    İsteğin Session'ı (FastAPI istek başına tek örnek verir) kullanıcının şirketine bağlanır:
+    bu istekteki her sorgu veritabanında da yalnız o şirketi görür (RLS, TEN-03).
+    """
+    ctx = service.resolve_context(token)
+    bind_tenant(session, ctx.tenant_id)
+    return ctx
 
 
 CurrentContext = Annotated[RequestContext, Depends(get_current_context)]

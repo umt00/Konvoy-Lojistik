@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import today_istanbul
 from app.core.context import RequestContext, Role
+from app.core.db import get_engine
 from app.core.errors import AppError, ErrorCode
 from tests.integration.api_helpers import login_headers
 from tests.integration.sql_helpers import run_sql, scalar
@@ -476,7 +477,8 @@ class TestIsolation:
         `ledger_entries`, `invoices` ya da `invoice_items` tablosuna değmez."""
         job = shop.job()
         forbidden = ("ledger_entries", "invoices", "invoice_items")
-        with captured_sql(shop.engine) as statements:
+        # Uygulamanın havuzu dinlenir (testlerin `engine` havuzu yalnız kurulum/temizlik içindir).
+        with captured_sql(get_engine()) as statements:
             expense = data_of(add(shop.client, shop.op_h, shop.vehicle, job_id=job["id"]))
             shop.client.get(f"{EXPENSES}/{expense['id']}", headers=shop.op_h)
             shop.client.get(EXPENSES, headers=shop.op_h)

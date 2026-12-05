@@ -87,12 +87,14 @@ def apply(args: argparse.Namespace) -> str:
     from sqlalchemy.orm import Session
 
     from app.core.db import get_engine
+    from app.core.tenant_scope import system_scope
     from app.models import Tenant
     from app.repositories.user_repository import UserRepository
     from app.services.audit_service import AuditAction, AuditEntity, AuditService, diff
 
     with Session(get_engine()) as session, session.begin():
-        tenant = session.scalar(select(Tenant).where(Tenant.code == args.tenant_code))
+        with system_scope(session):  # şirket koduyla arama: şirket henüz bilinmiyor (RLS)
+            tenant = session.scalar(select(Tenant).where(Tenant.code == args.tenant_code))
         if tenant is None:
             raise SystemExit(f"Şirket bulunamadı: {args.tenant_code}")
         users = UserRepository(session, tenant.id)
