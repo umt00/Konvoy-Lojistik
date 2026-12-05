@@ -165,7 +165,12 @@ class TestFailures:
 
 
 def settings(**overrides: Any) -> Settings:
-    base: dict[str, Any] = {"database_url": "x", "jwt_secret": "s" * 40, "_env_file": None}
+    base: dict[str, Any] = {
+        "database_url": "x",
+        "jwt_secret": "s" * 40,
+        "app_env": "test",
+        "_env_file": None,
+    }
     return Settings(**{**base, **overrides})
 
 

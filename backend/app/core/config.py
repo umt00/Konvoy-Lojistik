@@ -71,8 +71,10 @@ class Settings(BaseSettings):
     )
 
     # local = geliştirici makinesi, test = otomatik testler, prod = canlı.
-    # prod'da /docs (Swagger) kapatılır.
-    app_env: Literal["local", "test", "prod"] = "local"
+    # prod'da /docs (Swagger) kapatılır, MFA/HTTPS/vekil ayarı zorunlu olur.
+    # VARSAYILANI YOK (yönerge CFG-01): değişken unutulursa sunucu sessizce geliştirme modunda
+    # açılmasın, hiç açılmasın.
+    app_env: Literal["local", "test", "prod"]
 
     # mssql+pyodbc://kullanici:sifre@sunucu:1433/ftl?driver=ODBC+Driver+18+for+SQL+Server
     database_url: SecretStr

@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.context import Role
+from scripts._safety import PROD_YES_HELP, confirm_prod_write
 
 if TYPE_CHECKING:
     from app.core.mail import OutgoingMail
@@ -84,6 +85,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--max-users", type=int, help="Paket: azami kullanıcı (sınırsız: verme).")
     parser.add_argument("--max-admins", type=int, help="Paket: azami yönetici (sınırsız: verme).")
     parser.add_argument("--no-ai", action="store_true", help="Bu firmada AI kapalı başlasın.")
+    parser.add_argument("--yes", action="store_true", help=PROD_YES_HELP)
     args = parser.parse_args(argv)
     from scripts.set_tenant_limits import validate_limits
 
@@ -182,6 +184,11 @@ def main(
     args = parse_args(argv)
     specs = [parse_invite(raw) for raw in args.invite]
     validate_team(specs)
+    from app.core.config import get_settings
+
+    confirm_prod_write(
+        get_settings(), action=f"şirket kur: {args.tenant_code}", assume_yes=args.yes
+    )
     print(provision(args, specs, send))
     return 0
 

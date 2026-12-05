@@ -13,7 +13,11 @@ DB_URL = "mssql+pyodbc://u:p@localhost:1433/ftl?driver=ODBC+Driver+18+for+SQL+Se
 
 def build(**overrides: object) -> Settings:
     # _env_file=None: gerçek .env dosyası testi etkilemesin.
-    values: dict[str, object] = {"database_url": DB_URL, "jwt_secret": GOOD_SECRET}
+    values: dict[str, object] = {
+        "database_url": DB_URL,
+        "jwt_secret": GOOD_SECRET,
+        "app_env": "local",
+    }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[arg-type]
 
@@ -239,3 +243,18 @@ def test_prod_requires_trusted_proxies_decision() -> None:
         prod()
     assert prod(trusted_proxies="none").trusted_proxy_networks == ()
     assert len(prod(trusted_proxies="172.29.53.10").trusted_proxy_networks) == 1
+
+
+# --- Ortam adı (CFG-01) ---
+
+
+def test_app_env_has_no_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_ENV", raising=False)
+    with pytest.raises(ValidationError, match="app_env"):
+        Settings(_env_file=None, database_url=DB_URL, jwt_secret=GOOD_SECRET)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("bad", ["", "production", "dev", "PROD "])
+def test_app_env_must_be_exact(bad: str) -> None:
+    with pytest.raises(ValidationError):
+        build(app_env=bad)

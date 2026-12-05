@@ -72,6 +72,9 @@ seçilebilir). Sonrasında yönetici diğer çalışanları **davetle** açar (`
 bağlantı gider, kendi parolasını belirler. Bağlantı `APP_PUBLIC_URL` adresiyle kurulur: `.env.shared` içinde **ekibin
 ekranı açtığı adresle birebir aynı** olmalı (örn. `APP_PUBLIC_URL=http://10.147.17.5:5173`; canlıda `https://...`).
 
+> **Canlıda (APP_ENV=prod) onay:** `create_admin.py`, `provision_tenant.py` ve `set_tenant_limits.py` yazmadan önce hedef veritabanını
+> gösterip onay ister: terminalde `evet` yazın ya da komuta `--yes` ekleyin (otomasyonda `--yes` şart). `demo_users.py` canlıda hiç çalışmaz.
+
 ## 3. Günlük işler
 
 | İş | Komut |

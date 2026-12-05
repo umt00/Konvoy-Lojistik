@@ -16,9 +16,9 @@
 
 | Madde | Durum | Kanıt / bulgu | Plan adımı |
 |---|---|---|---|
-| CFG-01 Ortam adı kesin tipli, varsayılansız | ⚠️ | `config.py`: `Literal["local","test","prod"]` ama varsayılan `local`. Değişken unutulursa sunucu geliştirme modunda açılır. | F |
+| CFG-01 Ortam adı kesin tipli, varsayılansız | ✅ | `config.py`: `app_env: Literal["local","test","prod"]`, varsayılan YOK; compose `${APP_ENV:?}` ile durur. Test: `test_app_env_has_no_default` | F |
 | CFG-02 Üretimde açılış korumaları | ✅ | `config.py`: prod'da https `APP_PUBLIC_URL`, MFA zorunlu, SMTP/MAIL_FROM zorunlu, JWT anahtar uzunluğu. | — |
-| CFG-03 Tehlikeli komutlar yalnız izinli ortamda | ❌ | `scripts/build_demo_seed.py`, `demo_users.py`, `create_admin.py`, `set_tenant_limits.py` ortam kontrolü yapmıyor. | F |
+| CFG-03 Tehlikeli komutlar yalnız izinli ortamda | ✅ | `scripts/_safety.py`: `demo_users.py` prod'da çalışmaz; `create_admin.py`, `provision_tenant.py`, `set_tenant_limits.py` prod'da hedef DB'yi (parolasız) gösterip `evet`/`--yes` ister. `build_demo_seed.py` yalnız dosya yazar (DB'ye dokunmaz); seed dolu DB'de kendini durdurur. `revoke_sessions.py` bilinçli olarak onaysız (olay müdahalesi, yıkıcı değil). Test: `tests/unit/test_script_safety.py` | F |
 | CFG-05 Sırlar kodda/imajda/logda yok | ⚠️ | `.env` git dışında, `.dockerignore` var, git geçmişinde DB şifresi bulunmadı. Otomatik secret taraması yok (CI askıda). | H |
 | CFG-07 CORS allow-list | ✅ | `main.py`: yalnız `CORS_ORIGINS` listesi; boşsa middleware yok. | — |
 | AUTH-01 Şifre politikası | ✅ | `core/password_policy.py`: 10–128, e-posta içeremez. Sızmış şifre listesi yok (küçük eksik). | — |
@@ -86,7 +86,7 @@
 * **C** ~~Oturum iptali~~ BİTTİ (5 Aralık): `token_version`, logout, refresh, `revoke_sessions.py`; token ömrü 120 dk + 10 saat oturum (Lead kararı: seçenek 1).
 * **D** Güvenilir proxy listesi ile gerçek istemci IP'si. **BİTTİ.**
 * **E** Güvenlik başlıkları (API + Caddy), Caddy gövde sınırı. **BİTTİ.**
-* **F** Tehlikeli betiklere ortam koruması, `APP_ENV` varsayılanının kaldırılması.
+* **F** Tehlikeli betiklere ortam koruması, `APP_ENV` varsayılanının kaldırılması. **BİTTİ.**
 * **G** Log/DB sağlamlaştırma (`hide_parameters`, zaman aşımı, JSON log, live/ready), şema tutarlılığı, uç sınıflandırma taraması.
 * **H** Karar gerektirenler: RLS, CI, KVKK envanteri ve yurt dışı aktarım, coverage, bağımsız inceleme.
 * **I** Sunucu kurulumu, DB TLS, yedek/geri yükleme provası, RPO/RTO.

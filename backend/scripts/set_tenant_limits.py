@@ -27,6 +27,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts._safety import PROD_YES_HELP, confirm_prod_write
+
 
 def validate_limits(max_users: int | None, max_admins: int | None) -> None:
     """DB CHECK ile aynı kural, ama anlaşılır mesajla (hata DB'ye varmadan yakalanır)."""
@@ -47,6 +49,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p.add_argument("--max-admins", type=int)
     p.add_argument("--unlimited-admins", action="store_true")
     p.add_argument("--ai", choices=["on", "off"])
+    p.add_argument("--yes", action="store_true", help=PROD_YES_HELP)
     args = p.parse_args(argv)
     if args.max_users is not None and args.unlimited_users:
         raise SystemExit("--max-users ile --unlimited-users birlikte verilemez.")
@@ -142,7 +145,14 @@ def apply(args: argparse.Namespace) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    print(apply(parse_args(argv)))
+    args = parse_args(argv)
+    if not args.show:  # yalnızca göstermek onay istemez
+        from app.core.config import get_settings
+
+        confirm_prod_write(
+            get_settings(), action=f"paket sınırı: {args.tenant_code}", assume_yes=args.yes
+        )
+    print(apply(args))
     return 0
 
 

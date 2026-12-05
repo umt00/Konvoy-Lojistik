@@ -19,6 +19,8 @@ os.environ["JWT_SECRET"] = secrets.token_hex(32)
 # adımlı girişi sınar ve gerçek SMTP'ye ihtiyaç duymamalı; bu yüzden ortamda kapatılır.
 # MFA'yı sınayan testler kendi ayarlarını (mfa_enabled=True + sahte gönderici) açıkça kurar.
 os.environ["MFA_ENABLED"] = "false"
+# APP_ENV'in varsayılanı yoktur (CFG-01); testler kendi ortamlarını açıkça söyler.
+os.environ["APP_ENV"] = "test"
 
 # Otomatik testler, geliştirme/ortak verinin yanında değil AYRI bir test veritabanında çalışsın diye
 # TEST_DATABASE_URL (ortam değişkeni ya da .env) verilmişse DATABASE_URL'in yerine geçer. Ayarlar

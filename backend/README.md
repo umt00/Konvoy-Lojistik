@@ -86,6 +86,9 @@ backend/scripts/provision_tenant.sh --code ACME --title "Acme Nakliyat A.Ş." \
 Önce her şey doğrulanır (tek hata varsa hiçbir şey yazılmaz); yeni şirkette en az bir ADMIN daveti şarttır.
 Docker ortamında: `deploy/dc.sh run --rm --no-deps api python scripts/provision_tenant.py ...`
 
+> **Canlıda (APP_ENV=prod) onay:** `create_admin.py`, `provision_tenant.py` ve `set_tenant_limits.py` yazmadan önce hedef veritabanını
+> gösterip onay ister: terminalde `evet` yazın ya da komuta `--yes` ekleyin (otomasyonda `--yes` şart). `demo_users.py` canlıda hiç çalışmaz.
+
 ### Denetim izi (`audit_log`)
 
 Kim, ne zaman, neyi, eski → yeni değer; davet, rol/durum değişikliği, parola belirleme/sıfırlama, giriş başarılı ve

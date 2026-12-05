@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.context import Role
+from scripts._safety import PROD_YES_HELP, confirm_prod_write
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -78,6 +79,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--tax-office", default="Demo Vergi Dairesi", help="Vergi dairesi.")
     parser.add_argument("--tax-number", default="1234567890", help="VKN (10) veya TCKN (11 hane).")
     parser.add_argument("--address", default="Demo Mah. Demo Cad. No:1", help="Şirket adresi.")
+    parser.add_argument("--yes", action="store_true", help=PROD_YES_HELP)
     return parser.parse_args(argv)
 
 
@@ -319,6 +321,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise SystemExit("--email verin ya da soruları görmek için bir terminalde çalıştırın.")
         fill_interactively(args)
     email = validate_email(args.email)
+    from app.core.config import get_settings
+
+    confirm_prod_write(
+        get_settings(), action=f"kullanıcı ekle: {email} ({args.tenant_code})", assume_yes=args.yes
+    )
     if args.invite:
         print(create_invited_user(args, email))
         return 0
