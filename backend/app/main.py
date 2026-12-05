@@ -16,9 +16,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
 from app.api.v1.router import api_v1_router
+from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.middleware import RequestIdMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 
 API_DESCRIPTION = """
 FTL (tam araç yük) nakliye ofisi için çok kiracılı operasyon ve finans API'si.
@@ -50,6 +52,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         swagger_ui_parameters={"persistAuthorization": True},
     )
 
+    # İlk eklenen ara katman en İÇTE çalışır. Boyut sınırı CORS ve request_id'nin içinde: 413
+    # yanıtı da CORS başlıklarını (tarayıcı okuyabilsin) ve izleme kimliğini taşır.
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_body_bytes)
     if settings.cors_origin_list:
         app.add_middleware(
             CORSMiddleware,
@@ -60,6 +65,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     # En son eklenen ara katman en DIŞTA çalışır: request_id her yanıta (CORS dahil) eklenir.
     app.add_middleware(RequestIdMiddleware, trusted_proxies=settings.trusted_proxy_networks)
+    # En dışta: hata, 413 ve CORS yanıtları da güvenlik başlıklarını taşır. (Beklenmeyen 500'ü
+    # Starlette bu katmanın dışında üretir; canlıda Caddy o yanıta da varsayılan başlıkları ekler.)
+    hsts = settings.app_env == "prod"
+    app.add_middleware(SecurityHeadersMiddleware, hsts=hsts, docs_enabled=docs)
 
     register_exception_handlers(app)
     app.include_router(health_router)

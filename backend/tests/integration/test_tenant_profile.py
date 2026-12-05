@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import Engine, event, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
@@ -430,23 +431,38 @@ class TestUploadValidation:
     ) -> None:
         """Content-Length yoksa (chunked) bile sınır aşılınca reddedilir; 500 yok."""
         headers = login_headers(client, create_account(role="ADMIN"))
-        chunks = [PNG] + [b"\x00" * 65536] * 40  # ~2.6 MB, parça parça
 
-        def generate() -> Iterator[bytes]:
-            yield from chunks
+        def post(chunk_count: int) -> Response:
+            chunks = [PNG] + [b"\x00" * 65536] * chunk_count
 
-        response = client.post(
-            LOGO, content=generate(), headers={**headers, "Content-Type": "image/png"}
-        )
-        assert response.status_code == 422, response.status_code
-        assert "512 KB" in response.json()["error"]["message"]
+            def generate() -> Iterator[bytes]:
+                yield from chunks
+
+            return client.post(
+                LOGO, content=generate(), headers={**headers, "Content-Type": "image/png"}
+            )
+
+        # 512 KB < ~650 KB < 1 MiB: logo ucunun kendi sınırı keser.
+        logo_limit = post(10)
+        assert logo_limit.status_code == 422, logo_limit.status_code
+        assert "512 KB" in logo_limit.json()["error"]["message"]
+        # ~2.6 MB: genel gövde sınırı (1 MiB) keser. Test istemcisi gövdeyi tek mesajda iletir;
+        # gerçek parça parça okumada erken kesilme `test_streamed_oversize_stops_reading_early`'de.
+        too_big = post(40)
+        assert too_big.status_code == 413, too_big.status_code
+        assert too_big.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
 
     def test_huge_declared_length_is_rejected_before_reading(
         self, client: TestClient, create_account: AccountFactory
     ) -> None:
         headers = login_headers(client, create_account(role="ADMIN"))
-        response = _upload(client, headers, b"\x00" * (MAX_LOGO_BYTES * 3), "image/png")
+        # Logo sınırı (512 KB) ile genel gövde sınırı (1 MiB) arası: logo ucu 422 döner.
+        response = _upload(client, headers, b"\x00" * (MAX_LOGO_BYTES * 3 // 2), "image/png")
         assert response.status_code == 422
+        # Genel sınırın üstü: istek uca hiç ulaşmaz, 413 (E adımı, FILE-01).
+        response = _upload(client, headers, b"\x00" * (MAX_LOGO_BYTES * 3), "image/png")
+        assert response.status_code == 413
+        assert response.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
 
     def test_failed_upload_keeps_existing_logo(
         self, client: TestClient, create_account: AccountFactory
@@ -603,10 +619,17 @@ class TestRawBodyHandling:
         self, client: TestClient, create_account: AccountFactory
     ) -> None:
         headers = login_headers(client, create_account(role="ADMIN"))
+        # Bildirilen boyut logo sınırını aşıyor (genel sınırın altında): logo ucu okumadan 422.
+        status, reads, body = _asgi_post_logo(
+            client.app, headers["Authorization"], [b"\x00" * 65536] * 100, MAX_LOGO_BYTES * 3 // 2
+        )
+        assert status == 422, body
+        assert reads == 0, f"başlık boyutu aşıyordu ama gövde {reads} parça okundu"
+        # Genel sınırı aşıyor: ara katman okumadan 413.
         status, reads, body = _asgi_post_logo(
             client.app, headers["Authorization"], [b"\x00" * 65536] * 100, MAX_LOGO_BYTES * 20
         )
-        assert status == 422, body
+        assert status == 413, body
         assert reads == 0, f"başlık boyutu aşıyordu ama gövde {reads} parça okundu"
 
     def test_streamed_oversize_stops_reading_early(

@@ -46,6 +46,7 @@ class ErrorCode(StrEnum):
     USER_LIMIT_REACHED = "USER_LIMIT_REACHED"
     ADMIN_LIMIT_REACHED = "ADMIN_LIMIT_REACHED"
     RATE_LIMITED = "RATE_LIMITED"  # çok fazla hatalı deneme; Retry-After başlığı süreyi verir
+    PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"  # istek gövdesi sınırı aştı (MAX_REQUEST_BODY_BYTES)
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
@@ -65,8 +66,12 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.USER_LIMIT_REACHED: 409,
     ErrorCode.ADMIN_LIMIT_REACHED: 409,
     ErrorCode.RATE_LIMITED: 429,
+    ErrorCode.PAYLOAD_TOO_LARGE: 413,
     ErrorCode.INTERNAL_ERROR: 500,
 }
+
+
+PAYLOAD_TOO_LARGE_MESSAGE = "İstek gövdesi çok büyük."
 
 
 class AppError(Exception):
@@ -134,6 +139,8 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
         return _respond(request, ErrorCode.FORBIDDEN, "Bu işlem için yetkiniz yok.")
     if exc.status_code == 404:
         return _respond(request, ErrorCode.NOT_FOUND, "Kayıt bulunamadı.")
+    if exc.status_code == 413:
+        return _respond(request, ErrorCode.PAYLOAD_TOO_LARGE, PAYLOAD_TOO_LARGE_MESSAGE)
     if exc.status_code >= 500:
         return _respond(request, ErrorCode.INTERNAL_ERROR, "Beklenmeyen bir hata oluştu.")
     return _respond(request, ErrorCode.VALIDATION_ERROR, "İstek geçersiz.")

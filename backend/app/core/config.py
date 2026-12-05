@@ -18,6 +18,8 @@ from typing import Literal, Self
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.logo import MAX_LOGO_BYTES
+
 # backend/app/core/config.py -> repo kökü üç seviye yukarıdadır.
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
@@ -31,6 +33,8 @@ MIN_JWT_EXPIRE_MINUTES = 1
 MAX_JWT_EXPIRE_MINUTES = 120
 # Bir girişin yenilemeyle uzatılabileceği en uzun süre (saat).
 MAX_SESSION_HOURS = 24
+# İstek gövdesi üst sınırının ayarlanabileceği aralık (bayt). Alt sınır logo yüklemesi sığsın diye.
+MAX_REQUEST_BODY_CEILING = 10 * 1024 * 1024
 # TRUSTED_PROXIES için "ters vekil yok, doğrudan bağlanan adres istemcidir" anlamındaki açık değer.
 NO_PROXY = "none"
 
@@ -122,6 +126,9 @@ class Settings(BaseSettings):
     # başlık hiç okunmaz, doğrudan bağlanan adres istemcidir. "*" ve 0.0.0.0/0 kabul EDİLMEZ (herkes
     # sahte IP yazabilirdi). Prod'da boş bırakılamaz: vekil yoksa bilinçli olarak "none" yazılır.
     trusted_proxies: str = ""
+    # Bir isteğin gövdesi en çok bu kadar olabilir (bayt); aşan istek 413 alır ve gövdesi okunmaz.
+    # En büyük meşru istek logo yüklemesidir (512 KB). Caddy de aynı sınırı uygular (Caddyfile).
+    max_request_body_bytes: int = 1024 * 1024
 
     # --- E-posta (SMTP). Gmail: smtp.gmail.com, 587, starttls, uygulama şifresi ---
     smtp_host: str = ""
@@ -168,6 +175,16 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"JWT_EXPIRE_MINUTES {MIN_JWT_EXPIRE_MINUTES} ile {MAX_JWT_EXPIRE_MINUTES} "
                 "arasında olmalı (yönerge SES-01; uzun oturum için yenileme kullanılır)."
+            )
+        return value
+
+    @field_validator("max_request_body_bytes")
+    @classmethod
+    def body_limit_in_range(cls, value: int) -> int:
+        if not MAX_LOGO_BYTES <= value <= MAX_REQUEST_BODY_CEILING:
+            raise ValueError(
+                f"MAX_REQUEST_BODY_BYTES {MAX_LOGO_BYTES} ile {MAX_REQUEST_BODY_CEILING} arasında "
+                "olmalı (alt sınır: logo yüklemesi sığmalı)."
             )
         return value
 

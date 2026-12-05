@@ -160,6 +160,7 @@ POST /auth/mfa/resend  -> {challenge_token}                   -> {sent, retry_af
 | `MAIL_FROM` | Gönderen adres (Gmail'de `SMTP_USERNAME` ile aynı) | boş |
 | `LOGIN_MAX_FAILURES` / `LOGIN_IP_MAX_FAILURES` | Parola deneme sınırı: e-posta / IP başına hata sayısı | `5` / `30` |
 | `LOGIN_WINDOW_MINUTES` / `LOGIN_LOCK_MINUTES` | Sayma penceresi / kilit süresi (dk) | `15` / `15` |
+| `MAX_REQUEST_BODY_BYTES` | İstek gövdesi üst sınırı (bayt); aşan istek `413 PAYLOAD_TOO_LARGE`. Logo (512 KB) sığmalı; en çok 10 MiB. Caddy'deki `request_body` ile aynı tutulur | `1048576` |
 | `TRUSTED_PROXIES` | Güvenilir ters vekil IP/ağları; yalnızca bunlardan gelen `X-Forwarded-For` okunur (gerçek istemci IP'si). `*` ve `/0` reddedilir. **Prod'da zorunlu**: vekil yoksa `none` | boş (başlık okunmaz) |
 | `MAIL_FROM_NAME` | Gelen kutusunda görünen ad ("Konvoy <adres>") | `Konvoy` |
 | `MAIL_REPLY_TO` | İsteğe bağlı yanıt adresi | boş |

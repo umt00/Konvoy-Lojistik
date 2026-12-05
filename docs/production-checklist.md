@@ -44,7 +44,7 @@
 | API-06 Zaman dilimi | ✅ | `core/clock.py`: `today_istanbul`, UTC damgalar. | — |
 | CON-01/02/05 Atomik geçiş, sayaçlar, kilit sonrası kontrol | ✅ (yerel) | Belge numarası ve durum geçişleri kilitli; AT-03/04 eşzamanlılık testleri yerelde (Rosetta) geçti, x86 tekrarı bekliyor. | J |
 | CON-04 Toplu içe aktarma | N/A | İçe aktarma yok. | — |
-| FILE-01 Yükleme boyutu | ⚠️ | Logo ucu `Content-Length` ve akış sırasında 512 KB sınırı uyguluyor. Caddy'de gövde sınırı yok. | E |
+| FILE-01 Yükleme boyutu | ✅ | Logo ucu 512 KB (akışta keser). Tüm API: `core/body_limit.py` 1 MiB (`MAX_REQUEST_BODY_BYTES`, bildirilen ve chunked), `413 PAYLOAD_TOO_LARGE`. Caddy: `request_body max_size 1MiB`. Test: `tests/unit/test_http_hardening.py` | E |
 | FILE-02/03 Ofis dosyası, formül enjeksiyonu | N/A | Excel içe/dışa aktarma yok. | — |
 | EXT-01 Dış çağrıda zaman aşımı | ✅ | SMTP (`core/mail.py`) ve LLM (`ai/llm_client.py`) zaman aşımlı. | — |
 | EXT-03 Testler dış servise bağımlı değil | ✅ | LLM sahte transport ile, e-posta sahte gönderici ile sınanıyor. | — |
@@ -52,7 +52,7 @@
 | JOB-05 E-posta içeriği güvenli | ⚠️ | Şablonlar kaçışlı, kod konu satırında yok. Logo dış adresten (`MAIL_LOGO_URL`) yükleniyor; yönerge `cid:` gömme istiyor. Logo gelince karar. | J |
 | DOS-01 Kimlik uçlarında hız sınırı | ✅ | `login_throttle_service.py`: e-posta ve IP başına sınır. | — |
 | DOS-03 Proxy arkasında gerçek IP | ✅ | `core/client_ip.py`: `X-Forwarded-For` yalnızca `TRUSTED_PROXIES` adresinden gelirse sağdan sola okunur; `*` ve `/0` reddedilir, prod'da ayar zorunlu. Caddy sabit IP'de (compose ağı) ve gelen başlığı ezer. Test: `tests/unit/test_client_ip.py`, `tests/integration/test_client_ip.py` | D |
-| FE-02 Güvenlik başlıkları | ❌ | API ve Caddy'de HSTS, `nosniff`, `Referrer-Policy`, `Cache-Control: no-store` yok (yalnız logo ucunda). | E |
+| FE-02 Güvenlik başlıkları | ✅ | API: `core/security_headers.py` (nosniff, X-Frame-Options DENY, no-referrer, no-store, sıkı CSP, COOP; prod'da HSTS), uçların kendi değeri korunur. Caddy: eksik olana HSTS, nosniff, DENY, Referrer-Policy, temel CSP; `Server` gizli. Ekranın script CSP'si gerçek ön yüzle sıkılaştırılır (FE-01). | E |
 | PRIV-01 Kişisel veri envanteri | ❌ | Yazılı envanter yok. `core/privacy.py` maskeleme var. | H |
 | PRIV-02 Yurt dışı aktarım kararı | ⚠️ | Gmail SMTP (Google) yurt dışı sağlayıcı. Yapay zekâ kapalı. Yazılı karar yok. | H |
 | PRIV-03 Log ve audit maskeli | ⚠️ | Audit maskeli (`core/privacy.py`). SQL hata loglarında parametreler gizlenmiyor (OBS-02). | G |
@@ -85,7 +85,7 @@
 ## Plan adımları
 * **C** ~~Oturum iptali~~ BİTTİ (5 Aralık): `token_version`, logout, refresh, `revoke_sessions.py`; token ömrü 120 dk + 10 saat oturum (Lead kararı: seçenek 1).
 * **D** Güvenilir proxy listesi ile gerçek istemci IP'si. **BİTTİ.**
-* **E** Güvenlik başlıkları (API + Caddy), Caddy gövde sınırı.
+* **E** Güvenlik başlıkları (API + Caddy), Caddy gövde sınırı. **BİTTİ.**
 * **F** Tehlikeli betiklere ortam koruması, `APP_ENV` varsayılanının kaldırılması.
 * **G** Log/DB sağlamlaştırma (`hide_parameters`, zaman aşımı, JSON log, live/ready), şema tutarlılığı, uç sınıflandırma taraması.
 * **H** Karar gerektirenler: RLS, CI, KVKK envanteri ve yurt dışı aktarım, coverage, bağımsız inceleme.
