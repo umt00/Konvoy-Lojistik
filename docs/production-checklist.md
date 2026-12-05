@@ -72,7 +72,7 @@
 |---|---|---|---|
 | CFG-04 API dokümanı prod'da kapalı | ✅ | `test_docs_and_openapi_are_hidden_in_prod`. | — |
 | CFG-08 Linkler güvenilir adresten | ✅ | Linkler `APP_PUBLIC_URL`'den üretiliyor. | — |
-| TEN-03 Veritabanı düzeyinde RLS | ❌ | Karar (2026-12-05): **eklenecek** (H4). Uygulama kısıtlı DB hesabıyla bağlanıyor (`test_app_role.py`), tablo sahibi değil. | H |
+| TEN-03 Veritabanı düzeyinde RLS | 🟡 | Karar (2026-12-05): **eklenecek** (H4). H4a: politika (migration 018) KAPALI kuruldu; şirket etiketi her transaction başında yazılıyor, havuza dönen bağlantıda siliniyor (`app/core/tenant_scope.py`, `test_row_level_security.py`). Kalan: H4b uygulamayı bağlama, H4c açma. Uygulama kısıtlı DB hesabıyla bağlanıyor (`test_app_role.py`), tablo sahibi değil. | H |
 | DB-04 Havuz ve zaman aşımı | ✅ | `core/db.py`: `pool_pre_ping`, `pool_recycle=1800`, bağlantı/sorgu/havuz zaman aşımları (`DB_*_TIMEOUT_SECONDS`, 0 kabul edilmez). Test: `tests/integration/test_db_engine.py` (5 sn'lik sorgu 1 sn'de iptal) | G |
 | DB-06 Audit değiştirilemez | ✅ | `010_audit_log.sql` append-only tetikleyici. | — |
 | OBS-01 Yapısal log | ✅ | `core/logging_setup.py`: prod'da tek satır JSON (ts, level, logger, msg, request_id, exc); uvicorn log'ları da aynı biçimde. `LOG_FORMAT` ile seçilir. Test: `tests/unit/test_logging_setup.py` | G |

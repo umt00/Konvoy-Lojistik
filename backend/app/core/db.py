@@ -26,6 +26,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 
+# Import, Session'ın `after_begin` dinleyicisini de kaydeder (her transaction etiketini yazar).
+from app.core.tenant_scope import reset_connection_scope
+
 # Havuzdaki bir bağlantının en uzun yaşı (saniye). Ağdaki aracı cihazların sessizce kopardığı uzun
 # ömürlü bağlantılar kullanılmadan yenilenir.
 POOL_RECYCLE_SECONDS = 1800
@@ -55,6 +58,9 @@ def build_engine(settings: Settings) -> Engine:
         del connection_record
         # pyodbc: bu bağlantıdaki her komut için süre; dolunca sürücü komutu iptal eder (HYT00).
         dbapi_connection.timeout = query_timeout
+
+    # RLS (TEN-03): havuza dönen bağlantının şirket etiketi silinir; sonraki kullanıcıya geçmez.
+    event.listen(engine, "checkin", reset_connection_scope)
 
     return engine
 

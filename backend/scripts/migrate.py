@@ -316,8 +316,15 @@ def run_status(conn: pyodbc.Connection, migrations: Sequence[Migration]) -> None
         print(f"{migration.name:<45} {state}")
 
 
+# Migration'lar şirket duvarının (RLS, 018) arkasında kalmasın: veri taşıyan/düzelten bir migration
+# tüm şirketlerin satırlarını görmelidir. Anahtar adları app/core/tenant_scope.py ile AYNI olmalı
+# (birim testi denetler). SESSION_CONTEXT transaction'a bağlı değildir; bağlantı boyunca geçerlidir.
+SYSTEM_SCOPE_SQL = "EXEC sys.sp_set_session_context @key = N'konvoy_scope', @value = N'system';"
+
+
 def run_migrate(conn: pyodbc.Connection, migrations: Sequence[Migration]) -> None:
     """Bekleyen migration'ları sırayla uygular."""
+    conn.cursor().execute(SYSTEM_SCOPE_SQL)
     conn.cursor().execute(CREATE_MIGRATIONS_TABLE)
     conn.commit()
     done = applied_versions(conn)
