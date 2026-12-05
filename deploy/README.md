@@ -111,7 +111,6 @@ deploy/restore.sh deploy/backups/ftl-TARİH.bak     # MEVCUT VERİNİN ÜZERİNE
    WEB_BIND=127.0.0.1
    CORS_ORIGINS=https://konvoy.ornek.com
    APP_PUBLIC_URL=https://konvoy.ornek.com   # davet/sıfırlama bağlantıları bununla kurulur
-   FORWARDED_ALLOW_IPS=*     # yalnız Caddy ile: deneme sınırı gerçek istemci IP'sini görsün
    ```
 5. **Veriyi taşı:** sunucuda `deploy/dc.sh up -d --build`. Eski bilgisayarda `deploy/backup.sh`, dosyayı sunucuya `scp`, sunucuda
    `deploy/restore.sh yedek.bak`.
@@ -119,7 +118,7 @@ deploy/restore.sh deploy/backups/ftl-TARİH.bak     # MEVCUT VERİNİN ÜZERİNE
    sonra eski bilgisayardaki ortamı durdur (`deploy/dc.sh down`).
 
 > **Parola deneme sınırı vardır (OQ-21):** bir e-posta için 5, bir IP için 30 hatalı parola / 15 dk → 15 dk kilit (doğru parola da
-> reddedilir). Parola sıfırlama kilidi kaldırır. Ayarlar: `LOGIN_MAX_FAILURES`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES`,
+> reddedilir). IP, Caddy'nin yazdığı gerçek istemci adresidir (Caddy sabit IP'de çalışır, API yalnızca ona güvenir; ayar gerekmez). Parola sıfırlama kilidi kaldırır. Ayarlar: `LOGIN_MAX_FAILURES`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES`,
 > `LOGIN_LOCK_MINUTES`. Canlıda kodlar için kişisel Gmail yerine kendi alan adınla bir e-posta hizmeti kullanın
 > (yalnızca `setup-mail.sh`/`.env.shared` değişir).
 

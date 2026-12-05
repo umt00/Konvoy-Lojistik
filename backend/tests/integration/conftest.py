@@ -190,7 +190,8 @@ def make_client(
     """MFA AÇIK uygulama istemcisi üretir; ayarlar `overrides` ile değiştirilebilir."""
     del engine
 
-    def make(**overrides: object) -> TestClient:
+    def make(*, peer: tuple[str, int] | None = None, **overrides: object) -> TestClient:
+        """`peer`: TCP bağlantısının geldiği adres (ör. ters vekil); verilmezse "testclient"."""
         mfa_settings = settings.model_copy(
             update={
                 "mfa_enabled": True,
@@ -202,6 +203,8 @@ def make_client(
         app = create_app(mfa_settings)
         app.dependency_overrides[get_settings] = lambda: mfa_settings
         app.dependency_overrides[get_email_sender] = lambda: mailbox
+        if peer is not None:
+            return TestClient(app, raise_server_exceptions=False, client=peer)
         return TestClient(app, raise_server_exceptions=False)
 
     return make

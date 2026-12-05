@@ -87,10 +87,10 @@ services:
       SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      # Parola deneme sınırı IP'ye de bakar. Ters vekilin (Caddy) arkasında gerçek istemci adresi
-      # X-Forwarded-For ile gelir; yalnızca BURADA yazılan adreslerden gelen başlığa güvenilir.
-      # Vekilsiz: 127.0.0.1 (varsayılan). Sunucuda (Caddy ile) "*": API portu dışarı kapalıdır.
-      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      # Parola deneme sınırı ve denetim kaydı gerçek istemci IP'sini kullanır. Caddy arkasında bu adres
+      # X-Forwarded-For ile gelir; başlık YALNIZCA buradaki adresten (Caddy'nin sabit IP'si, aşağıda)
+      # gelirse okunur. Caddy yokken de zararsızdır: o adreste başka konteyner olamaz (ip_range dışı).
+      TRUSTED_PROXIES: ${CADDY_IP:-172.29.53.10}
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Konvoy}
       MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
@@ -122,12 +122,26 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    networks:
+      default:
+        # Sabit adres: API yalnızca bu adresten gelen X-Forwarded-For'a güvenir (TRUSTED_PROXIES).
+        ipv4_address: ${CADDY_IP:-172.29.53.10}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     depends_on:
       - api
       - web
+
+# Sabit alt ağ: Caddy'nin adresi değişmesin. Diğer konteynerler adresini yalnızca ip_range'den
+# (.128-.255) alır; böylece hiçbir konteyner Caddy'nin adresini (.10) kapamaz ve onu taklit edemez.
+# Şirket ağıyla çakışırsa DOCKER_SUBNET / DOCKER_IP_RANGE / CADDY_IP birlikte değiştirilir.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-172.29.53.0/24}
+          ip_range: ${DOCKER_IP_RANGE:-172.29.53.128/25}
 
 volumes:
   db-data:

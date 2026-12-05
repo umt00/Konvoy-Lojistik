@@ -51,7 +51,7 @@
 | JOB-01 Tek çalıştırıcı | N/A | Arka plan işi yok; e-posta istek içinde gönderiliyor. | — |
 | JOB-05 E-posta içeriği güvenli | ⚠️ | Şablonlar kaçışlı, kod konu satırında yok. Logo dış adresten (`MAIL_LOGO_URL`) yükleniyor; yönerge `cid:` gömme istiyor. Logo gelince karar. | J |
 | DOS-01 Kimlik uçlarında hız sınırı | ✅ | `login_throttle_service.py`: e-posta ve IP başına sınır. | — |
-| DOS-03 Proxy arkasında gerçek IP | ❌ | `core/request_meta.py` doğrudan bağlanan IP'yi alıyor. Caddy arkasında herkes aynı IP: IP sınırı (30 hata) **tüm kullanıcıları** kilitler. | D |
+| DOS-03 Proxy arkasında gerçek IP | ✅ | `core/client_ip.py`: `X-Forwarded-For` yalnızca `TRUSTED_PROXIES` adresinden gelirse sağdan sola okunur; `*` ve `/0` reddedilir, prod'da ayar zorunlu. Caddy sabit IP'de (compose ağı) ve gelen başlığı ezer. Test: `tests/unit/test_client_ip.py`, `tests/integration/test_client_ip.py` | D |
 | FE-02 Güvenlik başlıkları | ❌ | API ve Caddy'de HSTS, `nosniff`, `Referrer-Policy`, `Cache-Control: no-store` yok (yalnız logo ucunda). | E |
 | PRIV-01 Kişisel veri envanteri | ❌ | Yazılı envanter yok. `core/privacy.py` maskeleme var. | H |
 | PRIV-02 Yurt dışı aktarım kararı | ⚠️ | Gmail SMTP (Google) yurt dışı sağlayıcı. Yapay zekâ kapalı. Yazılı karar yok. | H |
@@ -84,7 +84,7 @@
 
 ## Plan adımları
 * **C** ~~Oturum iptali~~ BİTTİ (5 Aralık): `token_version`, logout, refresh, `revoke_sessions.py`; token ömrü 120 dk + 10 saat oturum (Lead kararı: seçenek 1).
-* **D** Güvenilir proxy listesi ile gerçek istemci IP'si.
+* **D** Güvenilir proxy listesi ile gerçek istemci IP'si. **BİTTİ.**
 * **E** Güvenlik başlıkları (API + Caddy), Caddy gövde sınırı.
 * **F** Tehlikeli betiklere ortam koruması, `APP_ENV` varsayılanının kaldırılması.
 * **G** Log/DB sağlamlaştırma (`hide_parameters`, zaman aşımı, JSON log, live/ready), şema tutarlılığı, uç sınıflandırma taraması.

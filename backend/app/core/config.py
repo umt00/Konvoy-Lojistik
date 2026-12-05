@@ -11,6 +11,7 @@ bulunmaz; değerler ortam değişkeniyle (ya da secret yöneticisiyle) verilir.
 from __future__ import annotations
 
 from functools import lru_cache
+from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
 from typing import Literal, Self
 
@@ -30,6 +31,28 @@ MIN_JWT_EXPIRE_MINUTES = 1
 MAX_JWT_EXPIRE_MINUTES = 120
 # Bir girişin yenilemeyle uzatılabileceği en uzun süre (saat).
 MAX_SESSION_HOURS = 24
+# TRUSTED_PROXIES için "ters vekil yok, doğrudan bağlanan adres istemcidir" anlamındaki açık değer.
+NO_PROXY = "none"
+
+IPNetwork = IPv4Network | IPv6Network
+
+
+def _parse_networks(value: str) -> tuple[IPNetwork, ...]:
+    """`10.0.0.5, 10.1.0.0/24` -> ağ listesi. Herkese güvenen (/0) ya da belirsiz değer hatadır."""
+    networks: list[IPNetwork] = []
+    for item in (part.strip() for part in value.split(",")):
+        if not item:
+            continue
+        try:
+            # strict: "10.0.0.5/24" gibi belirsiz yazım (adres mi ağ mı?) reddedilir.
+            network = ip_network(item, strict=True)
+        except ValueError:
+            message = f"TRUSTED_PROXIES geçersiz öğe: {item!r} (IP ya da ağ olmalı)."
+            raise ValueError(message) from None
+        if network.prefixlen == 0:
+            raise ValueError("TRUSTED_PROXIES herkese güvenemez (0.0.0.0/0, ::/0).")
+        networks.append(network)
+    return tuple(networks)
 
 
 class Settings(BaseSettings):
@@ -93,6 +116,12 @@ class Settings(BaseSettings):
     login_ip_max_failures: int = 30
     login_window_minutes: int = 15
     login_lock_minutes: int = 15
+    # Güvenilir ters vekiller (DOS-03): virgülle ayrılmış IP ya da ağ (ör. "172.29.53.10" veya
+    # "10.0.0.0/24"). YALNIZCA bu adreslerden gelen isteklerde `X-Forwarded-For` okunur ve gerçek
+    # istemci IP'si oradan alınır (deneme sınırı ve denetim kaydı bunu kullanır). Boş ya da "none":
+    # başlık hiç okunmaz, doğrudan bağlanan adres istemcidir. "*" ve 0.0.0.0/0 kabul EDİLMEZ (herkes
+    # sahte IP yazabilirdi). Prod'da boş bırakılamaz: vekil yoksa bilinçli olarak "none" yazılır.
+    trusted_proxies: str = ""
 
     # --- E-posta (SMTP). Gmail: smtp.gmail.com, 587, starttls, uygulama şifresi ---
     smtp_host: str = ""
@@ -215,6 +244,26 @@ class Settings(BaseSettings):
             )
         return cleaned
 
+    @field_validator("trusted_proxies")
+    @classmethod
+    def trusted_proxies_must_be_networks(cls, value: str) -> str:
+        """Her öğe geçerli bir IP/ağ olmalı; herkese güvenen değerler reddedilir."""
+        cleaned = value.strip()
+        if cleaned.lower() == NO_PROXY:
+            return NO_PROXY
+        _parse_networks(cleaned)  # geçersizse ValueError
+        return cleaned
+
+    @model_validator(mode="after")
+    def check_trusted_proxies_in_prod(self) -> Self:
+        """Canlıda vekil ayarı unutulursa herkes tek IP görünür, deneme sınırı herkesi kilitler."""
+        if self.app_env == "prod" and not self.trusted_proxies:
+            raise ValueError(
+                "Prod ortamında TRUSTED_PROXIES tanımlı olmalı (ters vekilin IP'si ya da vekil "
+                f'yoksa "{NO_PROXY}").'
+            )
+        return self
+
     @model_validator(mode="after")
     def check_public_url_in_prod(self) -> Self:
         """Canlıda bağlantılar (içlerinde parola belirleme anahtarı var) yalnızca HTTPS olabilir."""
@@ -246,6 +295,13 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         """CORS_ORIGINS metnini listeye çevirir (boşlukları ve boş öğeleri atar)."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def trusted_proxy_networks(self) -> tuple[IPNetwork, ...]:
+        """TRUSTED_PROXIES'in ağ listesi ("none" ya da boşsa boş: başlık okunmaz)."""
+        if self.trusted_proxies in ("", NO_PROXY):
+            return ()
+        return _parse_networks(self.trusted_proxies)
 
     @property
     def docs_enabled(self) -> bool:

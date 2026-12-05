@@ -59,7 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             expose_headers=["X-Request-ID"],
         )
     # En son eklenen ara katman en DIŞTA çalışır: request_id her yanıta (CORS dahil) eklenir.
-    app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(RequestIdMiddleware, trusted_proxies=settings.trusted_proxy_networks)
 
     register_exception_handlers(app)
     app.include_router(health_router)

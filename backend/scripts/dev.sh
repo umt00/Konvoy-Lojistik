@@ -12,4 +12,4 @@ uv sync --quiet
 
 # 127.0.0.1: yalnızca bu bilgisayardan erişilir (ağdaki başkaları göremez).
 # Docker/sunucuda Dockerfile'daki komut kullanılır, bu betik değil.
-exec .venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port "${PORT:-8000}"
+exec .venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port "${PORT:-8000}" --no-proxy-headers

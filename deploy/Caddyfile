@@ -7,7 +7,12 @@
 	# API ve Swagger
 	@api path /api/* /health /docs /docs/* /openapi.json
 	handle @api {
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			# İstemcinin gönderdiği X-Forwarded-For'u EZ: API'ye yalnızca Caddy'nin gördüğü gerçek
+			# bağlantı adresi gider (istemci sahte IP yazamaz). API bu başlığa yalnızca Caddy'nin
+			# sabit IP'sinden geldiğinde güvenir (compose.yml: TRUSTED_PROXIES, CADDY_IP).
+			header_up X-Forwarded-For {remote_host}
+		}
 	}
 
 	# Geri kalan her şey: ekran

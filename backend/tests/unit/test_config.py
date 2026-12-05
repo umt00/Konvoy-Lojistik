@@ -70,7 +70,11 @@ def test_session_max_hours_limits() -> None:
 
 def test_docs_are_disabled_in_prod() -> None:
     settings = build(
-        app_env="prod", mfa_enabled=True, app_public_url="https://konvoy.example.com", **SMTP
+        app_env="prod",
+        mfa_enabled=True,
+        app_public_url="https://konvoy.example.com",
+        trusted_proxies="none",
+        **SMTP,
     )
     assert settings.docs_enabled is False
 
@@ -109,8 +113,13 @@ def test_mfa_can_be_disabled_outside_prod_without_smtp() -> None:
 
 
 def test_mfa_cannot_be_disabled_in_prod() -> None:
-    with pytest.raises(ValidationError, match="Prod"):
-        build(app_env="prod", mfa_enabled=False, app_public_url="https://konvoy.example.com")
+    with pytest.raises(ValidationError, match="MFA_ENABLED kapatılamaz"):
+        build(
+            app_env="prod",
+            mfa_enabled=False,
+            app_public_url="https://konvoy.example.com",
+            trusted_proxies="none",
+        )
 
 
 def test_smtp_username_and_password_must_come_together() -> None:
@@ -179,3 +188,54 @@ def test_logo_url_is_optional_and_trimmed() -> None:
     assert (
         build(mail_logo_url="  https://x.example/l.png ").mail_logo_url == "https://x.example/l.png"
     )
+
+
+# --- Güvenilir ters vekiller (DOS-03) ---
+
+
+def prod(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "app_env": "prod",
+        "mfa_enabled": True,
+        "app_public_url": "https://konvoy.example.com",
+        **SMTP,
+    }
+    values.update(overrides)
+    return build(**values)
+
+
+def test_trusted_proxies_default_is_empty_and_reads_no_header() -> None:
+    settings = build()
+    assert settings.trusted_proxies == ""
+    assert settings.trusted_proxy_networks == ()
+
+
+def test_trusted_proxies_accept_addresses_and_networks() -> None:
+    settings = build(trusted_proxies=" 172.29.53.10 , 10.0.0.0/24,::1 ")
+    assert [str(n) for n in settings.trusted_proxy_networks] == [
+        "172.29.53.10/32",
+        "10.0.0.0/24",
+        "::1/128",
+    ]
+
+
+@pytest.mark.parametrize("value", ["none", "NONE", " None "])
+def test_trusted_proxies_none_means_no_proxy(value: str) -> None:
+    settings = build(trusted_proxies=value)
+    assert settings.trusted_proxies == "none"
+    assert settings.trusted_proxy_networks == ()
+
+
+@pytest.mark.parametrize(
+    "bad", ["*", "0.0.0.0/0", "::/0", "caddy", "10.0.0.5/24", "300.1.1.1", "10.0.0.1, *"]
+)
+def test_trusted_proxies_refuse_everyone_and_garbage(bad: str) -> None:
+    with pytest.raises(ValidationError, match="TRUSTED_PROXIES"):
+        build(trusted_proxies=bad)
+
+
+def test_prod_requires_trusted_proxies_decision() -> None:
+    with pytest.raises(ValidationError, match="TRUSTED_PROXIES"):
+        prod()
+    assert prod(trusted_proxies="none").trusted_proxy_networks == ()
+    assert len(prod(trusted_proxies="172.29.53.10").trusted_proxy_networks) == 1

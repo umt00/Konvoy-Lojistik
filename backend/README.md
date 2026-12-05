@@ -160,6 +160,7 @@ POST /auth/mfa/resend  -> {challenge_token}                   -> {sent, retry_af
 | `MAIL_FROM` | Gönderen adres (Gmail'de `SMTP_USERNAME` ile aynı) | boş |
 | `LOGIN_MAX_FAILURES` / `LOGIN_IP_MAX_FAILURES` | Parola deneme sınırı: e-posta / IP başına hata sayısı | `5` / `30` |
 | `LOGIN_WINDOW_MINUTES` / `LOGIN_LOCK_MINUTES` | Sayma penceresi / kilit süresi (dk) | `15` / `15` |
+| `TRUSTED_PROXIES` | Güvenilir ters vekil IP/ağları; yalnızca bunlardan gelen `X-Forwarded-For` okunur (gerçek istemci IP'si). `*` ve `/0` reddedilir. **Prod'da zorunlu**: vekil yoksa `none` | boş (başlık okunmaz) |
 | `MAIL_FROM_NAME` | Gelen kutusunda görünen ad ("Konvoy <adres>") | `Konvoy` |
 | `MAIL_REPLY_TO` | İsteğe bağlı yanıt adresi | boş |
 | `MFA_CODE_TTL_MINUTES` | Kodun ve biletin ömrü | `10` |
