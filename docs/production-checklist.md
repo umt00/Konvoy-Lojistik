@@ -1,0 +1,93 @@
+# Üretime Hazırlık Kontrol Listesi (Konvoy backend)
+
+> Dayanak: `Muhendislik-Yonergesi.md` sürüm 1.0 (2026-11-27). Madde numaraları o belgeye bağlıdır.
+> Kapsam: backend, veritabanı, dağıtım kiti (`deploy/`). Frontend maddeleri (FE-01, FE-03..06) frontend ekibindedir.
+> Durum: ✅ sağlanıyor · ⚠️ kısmen / karar gerekli · ❌ eksik · N/A bu projede yok.
+> Kanıt sütunu dosya veya test adıdır. Kanıtı olmayan madde ✅ sayılmaz.
+> Son güncelleme: 2026-12-05. Bu belge canlıdır: her sağlamlaştırma adımında güncellenir.
+
+## Yönergeden bilinçli sapmalar
+* Veritabanı **SQL Server**dır, yönerge PostgreSQL örnekleri verir. Eşdeğerleri: RLS → `SECURITY POLICY`,
+  advisory lock → `sp_getapplock`, `RETURNING` → `OUTPUT`.
+* JWT **HS256** (simetrik anahtar), yönergenin örneği RS256. Tek servis imzalayıp doğruladığı için kabul;
+  algoritma sabit ve listede tek (SES-01'in amacı sağlanıyor).
+
+## Ek A · P0 maddeleri
+
+| Madde | Durum | Kanıt / bulgu | Plan adımı |
+|---|---|---|---|
+| CFG-01 Ortam adı kesin tipli, varsayılansız | ⚠️ | `config.py`: `Literal["local","test","prod"]` ama varsayılan `local`. Değişken unutulursa sunucu geliştirme modunda açılır. | F |
+| CFG-02 Üretimde açılış korumaları | ✅ | `config.py`: prod'da https `APP_PUBLIC_URL`, MFA zorunlu, SMTP/MAIL_FROM zorunlu, JWT anahtar uzunluğu. | — |
+| CFG-03 Tehlikeli komutlar yalnız izinli ortamda | ❌ | `scripts/build_demo_seed.py`, `demo_users.py`, `create_admin.py`, `set_tenant_limits.py` ortam kontrolü yapmıyor. | F |
+| CFG-05 Sırlar kodda/imajda/logda yok | ⚠️ | `.env` git dışında, `.dockerignore` var, git geçmişinde DB şifresi bulunmadı. Otomatik secret taraması yok (CI askıda). | H |
+| CFG-07 CORS allow-list | ✅ | `main.py`: yalnız `CORS_ORIGINS` listesi; boşsa middleware yok. | — |
+| AUTH-01 Şifre politikası | ✅ | `core/password_policy.py`: 10–128, e-posta içeremez. Sızmış şifre listesi yok (küçük eksik). | — |
+| AUTH-02 Argon2id | ✅ | `core/security.py` (pwdlib Argon2). | — |
+| AUTH-03 Kullanıcı keşfi yok | ✅ | `core/security.py`: bilinmeyen kullanıcıda sahte özet doğrulaması; tek tip 401. | — |
+| AUTH-04 2FA brute-force dayanımı | ✅ | `core/security.py` HMAC kod özeti + `compare_digest`; `test_mfa.py` deneme sınırı, yeniden gönderim beklemesi. | — |
+| AUTH-05 Tek kullanımlık linkler | ⚠️ | Token HMAC özetiyle saklanıyor (`user_service.py`). Token URL **yolunda** (`/invitations/{token}`): erişim loguna düşer. Kullanılınca açık oturumlar düşmüyor (SES-03). | C, G |
+| AUTH-06 E-posta değiştirme akışı | N/A | E-posta değiştirme ucu yok. Eklenirse bu madde zorunlu. | — |
+| SES-01 Token kısa ömürlü, sabit algoritma | ⚠️ | Algoritma sabit, zorunlu iddialar doğrulanıyor. Ömür **480 dk**; yönerge 15–120 dk diyor. | C |
+| SES-02 Her istekte DB doğrulaması | ✅ | `auth_service.resolve_context`: kullanıcı + şirket aktif mi, rol eşleşiyor mu, her istekte. | — |
+| SES-03 Oturum iptali (logout, olaylar) | ❌ | Logout ucu yok. Şifre sıfırlanınca eski token'lar süresi bitene kadar geçerli. | C |
+| AUTHZ-01 Her uç sınıflandırılmış | ⚠️ | İzinler `require_permission` ile; `test_app_wiring.py` korumalı uçta token şartını sınıyor. "Her uç bir sınıfa sahip" tamlık taraması yok. | G |
+| AUTHZ-02..04 Nesne yetkisi, görünürlük, yabancı anahtar | ✅ | Repository tenant'a bağlı (`repositories/base.py`), başka şirket kaydı bulunmaz → 404; bileşik FK'ler (`002_constraints.sql`). | — |
+| AUTHZ-05 Mass assignment yok | ⚠️ | Çoğu giriş şeması `extra="forbid"`; `schemas/auth.py`, `schemas/users.py` değil (fazla alan sessizce atılıyor, yazılmıyor). Tutarlılık için düzeltilecek. | G |
+| TEN-01 Kiracı istekten okunmaz | ✅ | `tenant_id` yalnız token'dan, repository nesnesine bağlı. | — |
+| TEN-02 Otomatik filtre | ✅ | `repositories/base.py`: her sorguya `tenant_id` otomatik. | — |
+| TEN-04 Bileşik yabancı anahtar | ✅ | `002_constraints.sql` (44 bileşik FK) ve sonraki migration'lar. | — |
+| DB-02 Kısıtlar veritabanında | ✅ | CHECK/UNIQUE/FK + değiştirilemezlik tetikleyicileri (`004_triggers.sql`, `014_invoice_immutability.sql`). | — |
+| API-01 Tek tip hata | ✅ | `core/errors.py`; `test_unhandled_error_does_not_leak_details`. | — |
+| API-02 Alan sınırları | ⚠️ | Şemalarda `max_length` yaygın; tam tarama testi yok. | G |
+| API-03 Sayfalama sınırlı | ⚠️ | `page_size ≤ 100`; `page` üst sınırı yok (çok büyük offset). Sıralama parametresi yok (güvenli). | G |
+| API-04 Para hesabı | ✅ | `core/money.py`: `Decimal`, `ROUND_HALF_UP`. | — |
+| API-06 Zaman dilimi | ✅ | `core/clock.py`: `today_istanbul`, UTC damgalar. | — |
+| CON-01/02/05 Atomik geçiş, sayaçlar, kilit sonrası kontrol | ✅ (yerel) | Belge numarası ve durum geçişleri kilitli; AT-03/04 eşzamanlılık testleri yerelde (Rosetta) geçti, x86 tekrarı bekliyor. | J |
+| CON-04 Toplu içe aktarma | N/A | İçe aktarma yok. | — |
+| FILE-01 Yükleme boyutu | ⚠️ | Logo ucu `Content-Length` ve akış sırasında 512 KB sınırı uyguluyor. Caddy'de gövde sınırı yok. | E |
+| FILE-02/03 Ofis dosyası, formül enjeksiyonu | N/A | Excel içe/dışa aktarma yok. | — |
+| EXT-01 Dış çağrıda zaman aşımı | ✅ | SMTP (`core/mail.py`) ve LLM (`ai/llm_client.py`) zaman aşımlı. | — |
+| EXT-03 Testler dış servise bağımlı değil | ✅ | LLM sahte transport ile, e-posta sahte gönderici ile sınanıyor. | — |
+| JOB-01 Tek çalıştırıcı | N/A | Arka plan işi yok; e-posta istek içinde gönderiliyor. | — |
+| JOB-05 E-posta içeriği güvenli | ⚠️ | Şablonlar kaçışlı, kod konu satırında yok. Logo dış adresten (`MAIL_LOGO_URL`) yükleniyor; yönerge `cid:` gömme istiyor. Logo gelince karar. | J |
+| DOS-01 Kimlik uçlarında hız sınırı | ✅ | `login_throttle_service.py`: e-posta ve IP başına sınır. | — |
+| DOS-03 Proxy arkasında gerçek IP | ❌ | `core/request_meta.py` doğrudan bağlanan IP'yi alıyor. Caddy arkasında herkes aynı IP: IP sınırı (30 hata) **tüm kullanıcıları** kilitler. | D |
+| FE-02 Güvenlik başlıkları | ❌ | API ve Caddy'de HSTS, `nosniff`, `Referrer-Policy`, `Cache-Control: no-store` yok (yalnız logo ucunda). | E |
+| PRIV-01 Kişisel veri envanteri | ❌ | Yazılı envanter yok. `core/privacy.py` maskeleme var. | H |
+| PRIV-02 Yurt dışı aktarım kararı | ⚠️ | Gmail SMTP (Google) yurt dışı sağlayıcı. Yapay zekâ kapalı. Yazılı karar yok. | H |
+| PRIV-03 Log ve audit maskeli | ⚠️ | Audit maskeli (`core/privacy.py`). SQL hata loglarında parametreler gizlenmiyor (OBS-02). | G |
+| OBS-02 Log sanitizasyonu | ❌ | `core/db.py`: `hide_parameters` yok. | G |
+| TEST-01 Gerçek veritabanı | ✅ | Testler gerçek SQL Server'a karşı (`tests/integration`). | — |
+| TEST-04 Test kalitesi | ✅ | Hata kodu + alan doğrulanıyor; mutasyon analizi her fazda elle. | — |
+| TEST-05 Zaman deterministik | ✅ | `today_istanbul(now=...)` parametreli. Saat kaydırma koşusu yok (CI askıda). | — |
+| CI-01..03 Korumalı dal, bağımlılık ve secret taraması | ❌ | CI askıda (Lead kararı 2026-12-03). | H |
+| INFRA-01 Container sertleştirme | ✅ | `backend/Dockerfile`: `USER appuser`, `HEALTHCHECK`, `uv sync --frozen --no-dev`. | — |
+| INFRA-02 TLS ve ağ | ⚠️ | Caddy otomatik HTTPS; DB portu dışarı kapalı. DB bağlantısı `TrustServerCertificate=yes`. | I |
+| BCK-01 Yedek ve geri yükleme denenir | ❌ | `deploy/backup.sh`, `restore.sh` var, hiç denenmedi. | I |
+| PROC-01/02 PR disiplini, güvenlik incelemesi | ⚠️ | PR'lar tek konulu. Bağımsız güvenlik incelemesi yapılmadı. | H |
+
+## Önemli P1 maddeleri
+
+| Madde | Durum | Bulgu | Plan adımı |
+|---|---|---|---|
+| CFG-04 API dokümanı prod'da kapalı | ✅ | `test_docs_and_openapi_are_hidden_in_prod`. | — |
+| CFG-08 Linkler güvenilir adresten | ✅ | Linkler `APP_PUBLIC_URL`'den üretiliyor. | — |
+| TEN-03 Veritabanı düzeyinde RLS | ❌ | Yok. Uygulama kısıtlı DB hesabıyla bağlanıyor (`test_app_role.py`), tablo sahibi değil. | H |
+| DB-04 Havuz ve zaman aşımı | ⚠️ | Yalnız `pool_pre_ping`. Sorgu zaman aşımı yok. | G |
+| DB-06 Audit değiştirilemez | ✅ | `010_audit_log.sql` append-only tetikleyici. | — |
+| OBS-01 Yapısal log | ⚠️ | `X-Request-ID` var; JSON log ve log yapılandırması yok. | G |
+| OBS-03 Liveness / readiness | ⚠️ | Tek `/health`, DB'ye bağlanıyor. Ayrım yok. | G |
+| TEST-02 Coverage tabanı | ❌ | Ölçülmüyor. | H |
+| TEST-06 Rastgele sıra | ❌ | Yok. | H |
+| BCK-02 RPO/RTO yazılı | ❌ | Yok. | I |
+| PROC-04 Olay müdahale planı | ❌ | Yok. "Tüm oturumları düşür" komutu da yok (SES-03 ile gelecek). | C, H |
+
+## Plan adımları
+* **C** Oturum iptali: `token_version`, logout, şifre sıfırlama/rol/pasife almada iptal, token ömrü kararı.
+* **D** Güvenilir proxy listesi ile gerçek istemci IP'si.
+* **E** Güvenlik başlıkları (API + Caddy), Caddy gövde sınırı.
+* **F** Tehlikeli betiklere ortam koruması, `APP_ENV` varsayılanının kaldırılması.
+* **G** Log/DB sağlamlaştırma (`hide_parameters`, zaman aşımı, JSON log, live/ready), şema tutarlılığı, uç sınıflandırma taraması.
+* **H** Karar gerektirenler: RLS, CI, KVKK envanteri ve yurt dışı aktarım, coverage, bağımsız inceleme.
+* **I** Sunucu kurulumu, DB TLS, yedek/geri yükleme provası, RPO/RTO.
+* **J** Yazıcı, x86 eşzamanlılık testi, logo.
