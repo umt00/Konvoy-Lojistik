@@ -12,6 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Query, Request
 
 from app.api.deps import AuditQueryServiceDep, require_permission
+from app.api.v1._common import Page, PageSize
 from app.core.context import RequestContext
 from app.core.envelope import Envelope, Meta
 from app.core.middleware import request_id_of
@@ -46,8 +47,8 @@ def list_audit_log(
     action: Annotated[str | None, Query(max_length=50, description="Örn. USER_INVITED.")] = None,
     since: Annotated[datetime | None, Query(description="Bu andan itibaren (UTC).")] = None,
     until: Annotated[datetime | None, Query(description="Bu andan önce (UTC).")] = None,
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 50,
+    page: Page = 1,
+    page_size: PageSize = 50,
 ) -> Envelope[list[AuditEntryOut]]:
     """Kim, ne zaman, neyi değiştirdi: yeniden eskiye sıralı, sayfalı.
 

@@ -13,7 +13,8 @@ class LoginRequest(BaseModel):
     """Parola ile giriş isteği."""
 
     model_config = ConfigDict(
-        json_schema_extra={"example": {"email": "admin@sirket.com", "password": "Parolanız"}}
+        extra="forbid",  # bilinmeyen alan 422 (AUTHZ-05)
+        json_schema_extra={"example": {"email": "admin@sirket.com", "password": "Parolanız"}},
     )
 
     email: EmailStr = Field(description="Kayıtlı e-posta adresi.")
@@ -62,6 +63,8 @@ LoginData = Annotated[LoginAuthenticated | MfaRequired, Field(discriminator="sta
 class MfaVerifyRequest(BaseModel):
     """E-postaya gelen kodu doğrulama isteği."""
 
+    model_config = ConfigDict(extra="forbid")  # bilinmeyen alan 422 (AUTHZ-05)
+
     challenge_token: str = Field(
         min_length=1, max_length=2048, description="Giriş yanıtındaki bilet."
     )
@@ -71,6 +74,8 @@ class MfaVerifyRequest(BaseModel):
 
 class MfaResendRequest(BaseModel):
     """Kodu yeniden gönderme isteği."""
+
+    model_config = ConfigDict(extra="forbid")  # bilinmeyen alan 422 (AUTHZ-05)
 
     challenge_token: str = Field(
         min_length=1, max_length=2048, description="Giriş yanıtındaki bilet."

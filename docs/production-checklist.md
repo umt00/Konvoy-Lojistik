@@ -30,16 +30,16 @@
 | SES-01 Token kısa ömürlü, sabit algoritma | ✅ | Algoritma sabit, zorunlu iddialar (`ver`, `sat` dahil) doğrulanıyor. Ömür 120 dk (`config.py` üst sınır, `test_expire_minutes_upper_limit_is_120`); `POST /auth/refresh` girişin 10 saatlik mutlak sınırını aşamaz (`test_refresh_cannot_extend_a_session_past_its_absolute_limit`). | — |
 | SES-02 Her istekte DB doğrulaması | ✅ | `auth_service.resolve_context`: kullanıcı + şirket aktif mi, rol eşleşiyor mu, her istekte. | — |
 | SES-03 Oturum iptali (logout, olaylar) | ✅ | `users.token_version` (017). Çıkış, parola sıfırlama, rol, pasife alma, yeniden aktifleştirme SQL içinde +1 (`UserRepository`); `tests/integration/test_sessions.py` her olayı ve eşzamanlı artışı sınar. Tasarım kararı: çıkış tüm cihazlardan. | — |
-| AUTHZ-01 Her uç sınıflandırılmış | ⚠️ | İzinler `require_permission` ile; `test_app_wiring.py` korumalı uçta token şartını sınıyor. "Her uç bir sınıfa sahip" tamlık taraması yok. | G |
+| AUTHZ-01 Her uç sınıflandırılmış | ✅ | `tests/unit/test_route_classification.py`: bağımlılık ağacı gezilir; her uç ya PUBLIC (9, gerekçeli) ya ANY_USER (4, gerekçeli) ya da `require_permission` ile izinli. Sınıfsız yeni uç testi kırar. | G |
 | AUTHZ-02..04 Nesne yetkisi, görünürlük, yabancı anahtar | ✅ | Repository tenant'a bağlı (`repositories/base.py`), başka şirket kaydı bulunmaz → 404; bileşik FK'ler (`002_constraints.sql`). | — |
-| AUTHZ-05 Mass assignment yok | ⚠️ | Çoğu giriş şeması `extra="forbid"`; `schemas/auth.py`, `schemas/users.py` değil (fazla alan sessizce atılıyor, yazılmıyor). Tutarlılık için düzeltilecek. | G |
+| AUTHZ-05 Mass assignment yok | ✅ | Tüm istek modelleri (iç içe ve liste öğeleri dahil) `extra="forbid"`; `tests/unit/test_request_schemas.py` her uç gövdesini gezer. | G |
 | TEN-01 Kiracı istekten okunmaz | ✅ | `tenant_id` yalnız token'dan, repository nesnesine bağlı. | — |
 | TEN-02 Otomatik filtre | ✅ | `repositories/base.py`: her sorguya `tenant_id` otomatik. | — |
 | TEN-04 Bileşik yabancı anahtar | ✅ | `002_constraints.sql` (44 bileşik FK) ve sonraki migration'lar. | — |
 | DB-02 Kısıtlar veritabanında | ✅ | CHECK/UNIQUE/FK + değiştirilemezlik tetikleyicileri (`004_triggers.sql`, `014_invoice_immutability.sql`). | — |
 | API-01 Tek tip hata | ✅ | `core/errors.py`; `test_unhandled_error_does_not_leak_details`. | — |
 | API-02 Alan sınırları | ⚠️ | Şemalarda `max_length` yaygın; tam tarama testi yok. | G |
-| API-03 Sayfalama sınırlı | ⚠️ | `page_size ≤ 100`; `page` üst sınırı yok (çok büyük offset). Sıralama parametresi yok (güvenli). | G |
+| API-03 Sayfalama sınırlı | ✅ | `_common.py`: `page ≤ 10.000`, `page_size ≤ 100`; audit uçları da ortak tanımı kullanır. Test: OpenAPI'de her sayfalı uçta sınır + 422. | G |
 | API-04 Para hesabı | ✅ | `core/money.py`: `Decimal`, `ROUND_HALF_UP`. | — |
 | API-06 Zaman dilimi | ✅ | `core/clock.py`: `today_istanbul`, UTC damgalar. | — |
 | CON-01/02/05 Atomik geçiş, sayaçlar, kilit sonrası kontrol | ✅ (yerel) | Belge numarası ve durum geçişleri kilitli; AT-03/04 eşzamanlılık testleri yerelde (Rosetta) geçti, x86 tekrarı bekliyor. | J |
