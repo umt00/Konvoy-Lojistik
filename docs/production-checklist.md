@@ -53,14 +53,14 @@
 | DOS-01 Kimlik uçlarında hız sınırı | ✅ | `login_throttle_service.py`: e-posta ve IP başına sınır. | — |
 | DOS-03 Proxy arkasında gerçek IP | ✅ | `core/client_ip.py`: `X-Forwarded-For` yalnızca `TRUSTED_PROXIES` adresinden gelirse sağdan sola okunur; `*` ve `/0` reddedilir, prod'da ayar zorunlu. Caddy sabit IP'de (compose ağı) ve gelen başlığı ezer. Test: `tests/unit/test_client_ip.py`, `tests/integration/test_client_ip.py` | D |
 | FE-02 Güvenlik başlıkları | ✅ | API: `core/security_headers.py` (nosniff, X-Frame-Options DENY, no-referrer, no-store, sıkı CSP, COOP; prod'da HSTS), uçların kendi değeri korunur. Caddy: eksik olana HSTS, nosniff, DENY, Referrer-Policy, temel CSP; `Server` gizli. Ekranın script CSP'si gerçek ön yüzle sıkılaştırılır (FE-01). | E |
-| PRIV-01 Kişisel veri envanteri | ❌ | Yazılı envanter yok. `core/privacy.py` maskeleme var. | H |
-| PRIV-02 Yurt dışı aktarım kararı | ⚠️ | Gmail SMTP (Google) yurt dışı sağlayıcı. Yapay zekâ kapalı. Yazılı karar yok. | H |
+| PRIV-01 Kişisel veri envanteri | ✅ | `docs/kvkk-veri-envanteri.md` (taslak): veri sahibi, tablo/alan, amaç, koruma, aktarım, saklama. Canlı öncesi hukukçuyla gözden geçirilecek. | H |
+| PRIV-02 Yurt dışı aktarım kararı | ⚠️ | Karar (2026-12-05): Gmail SMTP ile devam, **canlıya geçmeden gözden geçirilecek**. Yapay zekâ kapalı (anahtar boş). Ayrıntı: `docs/kvkk-veri-envanteri.md` §2. | H |
 | PRIV-03 Log ve audit maskeli | ✅ | Audit maskeli (`core/privacy.py`). Beklenmeyen DB hatası log'a yalnız özetle yazılır (`core/errors.log_unhandled`, `db_errors.describe_db_error`): SQL Server'ın değeri geri yazan mesajı loglanmaz; uvicorn kopyası filtrede düşer. Test: `tests/unit/test_log_safety.py` | G |
 | OBS-02 Log sanitizasyonu | ✅ | `core/db.py`: `hide_parameters=True`; sürücü mesajı yerine güvenli özet (PRIV-03 satırı). Test: `tests/integration/test_db_engine.py`, `tests/unit/test_log_safety.py` | G |
 | TEST-01 Gerçek veritabanı | ✅ | Testler gerçek SQL Server'a karşı (`tests/integration`). | — |
 | TEST-04 Test kalitesi | ✅ | Hata kodu + alan doğrulanıyor; mutasyon analizi her fazda elle. | — |
 | TEST-05 Zaman deterministik | ✅ | `today_istanbul(now=...)` parametreli. Saat kaydırma koşusu yok (CI askıda). | — |
-| CI-01..03 Korumalı dal, bağımlılık ve secret taraması | ❌ | CI askıda (Lead kararı 2026-12-03). | H |
+| CI-01..03 Korumalı dal, bağımlılık ve secret taraması | ❌ | CI askıda (Lead kararı 2026-12-03, 2026-12-05'te teyit). | H |
 | INFRA-01 Container sertleştirme | ✅ | `backend/Dockerfile`: `USER appuser`, `HEALTHCHECK`, `uv sync --frozen --no-dev`. | — |
 | INFRA-02 TLS ve ağ | ⚠️ | Caddy otomatik HTTPS; DB portu dışarı kapalı. DB bağlantısı `TrustServerCertificate=yes`. | I |
 | BCK-01 Yedek ve geri yükleme denenir | ❌ | `deploy/backup.sh`, `restore.sh` var, hiç denenmedi. | I |
@@ -72,7 +72,7 @@
 |---|---|---|---|
 | CFG-04 API dokümanı prod'da kapalı | ✅ | `test_docs_and_openapi_are_hidden_in_prod`. | — |
 | CFG-08 Linkler güvenilir adresten | ✅ | Linkler `APP_PUBLIC_URL`'den üretiliyor. | — |
-| TEN-03 Veritabanı düzeyinde RLS | ❌ | Yok. Uygulama kısıtlı DB hesabıyla bağlanıyor (`test_app_role.py`), tablo sahibi değil. | H |
+| TEN-03 Veritabanı düzeyinde RLS | ❌ | Karar (2026-12-05): **eklenecek** (H4). Uygulama kısıtlı DB hesabıyla bağlanıyor (`test_app_role.py`), tablo sahibi değil. | H |
 | DB-04 Havuz ve zaman aşımı | ✅ | `core/db.py`: `pool_pre_ping`, `pool_recycle=1800`, bağlantı/sorgu/havuz zaman aşımları (`DB_*_TIMEOUT_SECONDS`, 0 kabul edilmez). Test: `tests/integration/test_db_engine.py` (5 sn'lik sorgu 1 sn'de iptal) | G |
 | DB-06 Audit değiştirilemez | ✅ | `010_audit_log.sql` append-only tetikleyici. | — |
 | OBS-01 Yapısal log | ✅ | `core/logging_setup.py`: prod'da tek satır JSON (ts, level, logger, msg, request_id, exc); uvicorn log'ları da aynı biçimde. `LOG_FORMAT` ile seçilir. Test: `tests/unit/test_logging_setup.py` | G |
