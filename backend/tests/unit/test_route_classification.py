@@ -25,7 +25,8 @@ from app.main import create_app
 from tests.unit.test_app_wiring import settings_for
 
 PUBLIC_ROUTES: dict[tuple[str, str], str] = {
-    ("GET", "/health"): "Orkestratör/izleme yoklaması; veri döndürmez.",
+    ("GET", "/health"): "Hazırlık yoklaması (veritabanı dahil); veri döndürmez.",
+    ("GET", "/health/live"): "Canlılık yoklaması; veritabanına gitmez, veri döndürmez.",
     ("POST", "/api/v1/auth/login"): "Giriş: kimlik henüz yok. Deneme sınırı var (BR-SEC-06).",
     ("POST", "/api/v1/auth/mfa/verify"): "Giriş 2. adım: parola adımının bileti ile korunur.",
     ("POST", "/api/v1/auth/mfa/resend"): "Giriş 2. adım: bilet + gönderim sınırı ile korunur.",

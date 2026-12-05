@@ -29,7 +29,7 @@
 	header -Server
 
 	# API ve Swagger
-	@api path /api/* /health /docs /docs/* /openapi.json
+	@api path /api/* /health /health/* /docs /docs/* /openapi.json
 	handle @api {
 		reverse_proxy api:8000 {
 			# İstemcinin gönderdiği X-Forwarded-For'u EZ: API'ye yalnızca Caddy'nin gördüğü gerçek

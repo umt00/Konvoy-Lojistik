@@ -164,6 +164,7 @@ POST /auth/mfa/resend  -> {challenge_token}                   -> {sent, retry_af
 | `LOGIN_MAX_FAILURES` / `LOGIN_IP_MAX_FAILURES` | Parola deneme sınırı: e-posta / IP başına hata sayısı | `5` / `30` |
 | `LOGIN_WINDOW_MINUTES` / `LOGIN_LOCK_MINUTES` | Sayma penceresi / kilit süresi (dk) | `15` / `15` |
 | `DB_CONNECT_TIMEOUT_SECONDS` / `DB_QUERY_TIMEOUT_SECONDS` / `DB_POOL_TIMEOUT_SECONDS` | Veritabanı bağlantı kurma / tek sorgu (kilit beklemesi dahil) / havuzdan bağlantı bekleme süresi (sn, 1-300; 0 = sınırsız kabul edilmez) | `10` / `30` / `10` |
+| `LOG_FORMAT` | `json` (tek satır JSON: ts, level, logger, msg, request_id, exc) ya da `text`. Boşsa prod'da `json`, diğerlerinde `text` | boş |
 | `MAX_REQUEST_BODY_BYTES` | İstek gövdesi üst sınırı (bayt); aşan istek `413 PAYLOAD_TOO_LARGE`. Logo (512 KB) sığmalı; en çok 10 MiB. Caddy'deki `request_body` ile aynı tutulur | `1048576` |
 | `TRUSTED_PROXIES` | Güvenilir ters vekil IP/ağları; yalnızca bunlardan gelen `X-Forwarded-For` okunur (gerçek istemci IP'si). `*` ve `/0` reddedilir. **Prod'da zorunlu**: vekil yoksa `none` | boş (başlık okunmaz) |
 | `MAIL_FROM_NAME` | Gelen kutusunda görünen ad ("Konvoy <adres>") | `Konvoy` |

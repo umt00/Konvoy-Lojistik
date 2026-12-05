@@ -153,6 +153,11 @@ class Settings(BaseSettings):
     # E-posta başlığındaki marka logosu (https adresi). Boşsa metin başlığı görünür.
     mail_logo_url: str = ""
 
+    # --- Log (OBS-01) ---
+    # json: her satır tek satırlık JSON (log toplayıcı için). text: geliştirici için düz metin.
+    # Boşsa ortama göre seçilir: prod'da json, diğerlerinde text.
+    log_format: Literal["text", "json"] | None = None
+
     # --- Yapay zekâ: "Metinden Doldur" (P6) ---
     # ANA DÜĞME. Kapalıyken (`AI_ENABLED=false`) özellik TAMAMEN yok sayılır: ne yapay zekâ ne de
     # kural tabanlı ayrıştırma çalışır, uç nokta 404 döner. Açıkken `LLM_API_KEY` boşsa yalnızca
@@ -340,6 +345,12 @@ class Settings(BaseSettings):
         if self.trusted_proxies in ("", NO_PROXY):
             return ()
         return _parse_networks(self.trusted_proxies)
+
+    @property
+    def effective_log_format(self) -> Literal["text", "json"]:
+        if self.log_format is not None:
+            return self.log_format
+        return "json" if self.app_env == "prod" else "text"
 
     @property
     def docs_enabled(self) -> bool:

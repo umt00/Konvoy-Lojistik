@@ -25,7 +25,7 @@
 | AUTH-02 Argon2id | ✅ | `core/security.py` (pwdlib Argon2). | — |
 | AUTH-03 Kullanıcı keşfi yok | ✅ | `core/security.py`: bilinmeyen kullanıcıda sahte özet doğrulaması; tek tip 401. | — |
 | AUTH-04 2FA brute-force dayanımı | ✅ | `core/security.py` HMAC kod özeti + `compare_digest`; `test_mfa.py` deneme sınırı, yeniden gönderim beklemesi. | — |
-| AUTH-05 Tek kullanımlık linkler | ⚠️ | Token HMAC özetiyle saklanıyor (`user_service.py`). Sıfırlama kullanılınca açık oturumlar düşüyor (C, `test_password_reset_revokes_sessions_opened_with_the_old_password`). Kalan: token API'de URL **yolunda** (`GET /invitations/{token}`) erişim loguna düşer. | G |
+| AUTH-05 Tek kullanımlık linkler | ✅ | Token HMAC özetiyle saklanır (`user_service.py`), kullanılınca açık oturumlar düşer (C). Bağlantı anahtarı adreste `#` sonrasında (`/#invite=`, `/#reset=`): sunucuya/loga gitmez; API'ye POST gövdesinde gelir. (Önceki "`GET /invitations/{token}`" bulgusu hatalıydı: böyle bir uç yok.) Test: `test_no_route_carries_a_secret_in_the_url` | G |
 | AUTH-06 E-posta değiştirme akışı | N/A | E-posta değiştirme ucu yok. Eklenirse bu madde zorunlu. | — |
 | SES-01 Token kısa ömürlü, sabit algoritma | ✅ | Algoritma sabit, zorunlu iddialar (`ver`, `sat` dahil) doğrulanıyor. Ömür 120 dk (`config.py` üst sınır, `test_expire_minutes_upper_limit_is_120`); `POST /auth/refresh` girişin 10 saatlik mutlak sınırını aşamaz (`test_refresh_cannot_extend_a_session_past_its_absolute_limit`). | — |
 | SES-02 Her istekte DB doğrulaması | ✅ | `auth_service.resolve_context`: kullanıcı + şirket aktif mi, rol eşleşiyor mu, her istekte. | — |
@@ -38,7 +38,7 @@
 | TEN-04 Bileşik yabancı anahtar | ✅ | `002_constraints.sql` (44 bileşik FK) ve sonraki migration'lar. | — |
 | DB-02 Kısıtlar veritabanında | ✅ | CHECK/UNIQUE/FK + değiştirilemezlik tetikleyicileri (`004_triggers.sql`, `014_invoice_immutability.sql`). | — |
 | API-01 Tek tip hata | ✅ | `core/errors.py`; `test_unhandled_error_does_not_leak_details`. | — |
-| API-02 Alan sınırları | ⚠️ | Şemalarda `max_length` yaygın; tam tarama testi yok. | G |
+| API-02 Alan sınırları | ✅ | `test_every_request_string_and_list_is_bounded`: her istek gövdesindeki (iç içe ve en dış katman dahil) metin alanında `maxLength`/sabit desen/enum, listede `maxItems` var; ondalıklar `max_digits` ile sınırlı. Plaka ham girdisi 32 karakter (`core/plates.py`). | G |
 | API-03 Sayfalama sınırlı | ✅ | `_common.py`: `page ≤ 10.000`, `page_size ≤ 100`; audit uçları da ortak tanımı kullanır. Test: OpenAPI'de her sayfalı uçta sınır + 422. | G |
 | API-04 Para hesabı | ✅ | `core/money.py`: `Decimal`, `ROUND_HALF_UP`. | — |
 | API-06 Zaman dilimi | ✅ | `core/clock.py`: `today_istanbul`, UTC damgalar. | — |
@@ -75,8 +75,8 @@
 | TEN-03 Veritabanı düzeyinde RLS | ❌ | Yok. Uygulama kısıtlı DB hesabıyla bağlanıyor (`test_app_role.py`), tablo sahibi değil. | H |
 | DB-04 Havuz ve zaman aşımı | ✅ | `core/db.py`: `pool_pre_ping`, `pool_recycle=1800`, bağlantı/sorgu/havuz zaman aşımları (`DB_*_TIMEOUT_SECONDS`, 0 kabul edilmez). Test: `tests/integration/test_db_engine.py` (5 sn'lik sorgu 1 sn'de iptal) | G |
 | DB-06 Audit değiştirilemez | ✅ | `010_audit_log.sql` append-only tetikleyici. | — |
-| OBS-01 Yapısal log | ⚠️ | `X-Request-ID` var; JSON log ve log yapılandırması yok. | G |
-| OBS-03 Liveness / readiness | ⚠️ | Tek `/health`, DB'ye bağlanıyor. Ayrım yok. | G |
+| OBS-01 Yapısal log | ✅ | `core/logging_setup.py`: prod'da tek satır JSON (ts, level, logger, msg, request_id, exc); uvicorn log'ları da aynı biçimde. `LOG_FORMAT` ile seçilir. Test: `tests/unit/test_logging_setup.py` | G |
+| OBS-03 Liveness / readiness | ✅ | `/health/live` (DB'ye gitmez) ve `/health` (hazırlık, DB dahil; kurulum betikleri ve Docker healthcheck). Test: `test_liveness_does_not_touch_the_database` | G |
 | TEST-02 Coverage tabanı | ❌ | Ölçülmüyor. | H |
 | TEST-06 Rastgele sıra | ❌ | Yok. | H |
 | BCK-02 RPO/RTO yazılı | ❌ | Yok. | I |
@@ -87,7 +87,7 @@
 * **D** Güvenilir proxy listesi ile gerçek istemci IP'si. **BİTTİ.**
 * **E** Güvenlik başlıkları (API + Caddy), Caddy gövde sınırı. **BİTTİ.**
 * **F** Tehlikeli betiklere ortam koruması, `APP_ENV` varsayılanının kaldırılması. **BİTTİ.**
-* **G** Log/DB sağlamlaştırma (`hide_parameters`, zaman aşımı, JSON log, live/ready), şema tutarlılığı, uç sınıflandırma taraması.
+* **G** Log/DB sağlamlaştırma (`hide_parameters`, zaman aşımı, JSON log, live/ready), şema tutarlılığı, uç sınıflandırma taraması. **BİTTİ.**
 * **H** Karar gerektirenler: RLS, CI, KVKK envanteri ve yurt dışı aktarım, coverage, bağımsız inceleme.
 * **I** Sunucu kurulumu, DB TLS, yedek/geri yükleme provası, RPO/RTO.
 * **J** Yazıcı, x86 eşzamanlılık testi, logo.

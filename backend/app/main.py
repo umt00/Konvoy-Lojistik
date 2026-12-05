@@ -19,6 +19,7 @@ from app.api.v1.router import api_v1_router
 from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.core.logging_setup import configure_logging
 from app.core.middleware import RequestIdMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
 
@@ -39,6 +40,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Uygulamayı kurar: ara katmanlar, hata yakalayıcılar ve router'lar."""
     settings = settings or get_settings()
     docs = settings.docs_enabled
+    # Testler (APP_ENV=test) pytest'in log yakalamasına karışmasın diye log kurulumu yapılmaz.
+    if settings.app_env != "test":
+        configure_logging(settings.effective_log_format)
 
     app = FastAPI(
         title="Konvoy FTL API",

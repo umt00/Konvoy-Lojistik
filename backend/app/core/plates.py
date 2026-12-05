@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Annotated
 
-from pydantic import AfterValidator, BeforeValidator
+from pydantic import AfterValidator, BeforeValidator, Field
 
 MAX_PLATE_LENGTH = 15  # vehicles.plate_number NVARCHAR(15)
 _SEPARATORS = re.compile(r"[\s\-.]+")
@@ -47,4 +47,12 @@ def _validated(value: str) -> str:
 
 
 # Pydantic şemalarında: `plate_number: Plate`. Girişte normalize edilir, 422 ile reddedilir.
-Plate = Annotated[str, BeforeValidator(_strip_input), AfterValidator(_validated)]
+# Ham girdi (ayraçlarla, ör. "34 ABC - 123") en çok MAX_PLATE_INPUT_LENGTH karakter: uzunluk
+# ayraçlar silindikten sonra da ölçülür, ama aşırı uzun girdi hiç işlenmeden 422 alır (API-02).
+MAX_PLATE_INPUT_LENGTH = 32
+Plate = Annotated[
+    str,
+    BeforeValidator(_strip_input),
+    Field(max_length=MAX_PLATE_INPUT_LENGTH),
+    AfterValidator(_validated),
+]

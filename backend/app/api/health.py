@@ -1,8 +1,13 @@
-"""`GET /health`: uygulama ve veritabanı sağlık kontrolü (kimlik gerektirmez).
+"""Sağlık kontrolleri (kimlik gerektirmez, yönerge OBS-03).
 
-Yük dengeleyici / Docker healthcheck / izleme bunu çağırır. Veritabanına ulaşılamıyorsa
-`INTERNAL_ERROR` döner (PROJECT_SOURCE §9.3 hata kodları sabittir). Ayrıntı (sürüm,
-bağlantı bilgisi, hata metni) bilerek verilmez.
+* `GET /health/live`  (canlılık): süreç ayakta ve istek işleyebiliyor mu? Veritabanına GİTMEZ.
+  "Yeniden başlatmalı mıyım?" sorusunun cevabıdır: veritabanı geçici olarak düşük diye API'yi
+  yeniden başlatmak bir şey düzeltmez.
+* `GET /health`       (hazırlık): veritabanına da ulaşıyor mu? "Trafik göndermeli miyim?"
+  sorusunun cevabıdır. Ulaşılamıyorsa `INTERNAL_ERROR` döner (§9.3 hata kodları sabittir).
+  Kurulum betikleri ve Docker healthcheck bunu kullanır.
+
+Ayrıntı (sürüm, bağlantı bilgisi, hata metni) bilerek verilmez.
 """
 
 from __future__ import annotations
@@ -28,7 +33,16 @@ class HealthData(BaseModel):
     database: str
 
 
-@router.get("/health", response_model=Envelope[HealthData], summary="Sağlık kontrolü")
+class LivenessData(BaseModel):
+    status: str
+
+
+@router.get("/health/live", response_model=Envelope[LivenessData], summary="Canlılık kontrolü")
+def live(request: Request) -> Envelope[LivenessData]:
+    return ok(LivenessData(status="ok"), request_id_of(request))
+
+
+@router.get("/health", response_model=Envelope[HealthData], summary="Hazırlık kontrolü (DB dahil)")
 def health(request: Request, session: SessionDep) -> Envelope[HealthData]:
     try:
         session.execute(text("SELECT 1"))

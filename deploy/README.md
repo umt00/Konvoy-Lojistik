@@ -40,7 +40,8 @@ deploy/dc.sh ps -a          # beklenen: api "healthy", migrate "Exited (0)", db 
 deploy/dc.sh run --rm --no-deps api python scripts/create_admin.py
 ```
 
-Sağlık: `curl http://localhost:8000/health` → `{"success":true,...,"database":"ok"}`.
+Sağlık: `curl http://localhost:8000/health` → `{"success":true,...,"database":"ok"}` (hazırlık: veritabanı dahil).
+`/health/live` yalnızca sürecin ayakta olduğunu söyler, veritabanına gitmez (yeniden başlatma kararı için).
 Bilgisayar uyumasın: macOS'ta `caffeinate -s` (ya da Enerji ayarlarından uykuyu kapat), Windows'ta güç planı "uyumasın".
 
 > **Apple Silicon (M1/M2/M3) Mac ev sahibi olursa:** SQL Server Rosetta ile taklit edilir; çalışır ama eşzamanlılık

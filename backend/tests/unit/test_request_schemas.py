@@ -114,3 +114,89 @@ def test_page_above_limit_is_rejected_before_any_query() -> None:
     assert too_far.status_code == 422
     assert too_far.json()["error"]["details"][0]["field"] == "query.page"
     assert client.get("/api/v1/audit-log", params={"page_size": 101}).status_code == 422
+
+
+# ------------------------------------------------------------------ bağlantı anahtarı (AUTH-05)
+
+
+def test_no_route_carries_a_secret_in_the_url() -> None:
+    # Adresteki (yol/sorgu) değer erişim log'una, tarayıcı geçmişine ve Referer'a düşer. Davet ve
+    # sıfırlama anahtarı e-posta bağlantısında `#` sonrasında durur (sunucuya hiç gitmez) ve API'ye
+    # POST gövdesinde gelir.
+    secret_words = ("token", "secret", "password", "code", "key")
+    leaks = sorted(
+        f"{method.upper()} {path}: {param['name']}"
+        for path, operations in APP.openapi()["paths"].items()
+        for method, operation in operations.items()
+        for param in operation.get("parameters", [])
+        if param["in"] in ("path", "query")
+        and any(word in param["name"].lower() for word in secret_words)
+    )
+    assert not leaks, f"Gizli değer adreste taşınıyor: {leaks}"
+
+
+# ------------------------------------------------------------------ alan uzunlukları (API-02)
+
+
+def _request_schema_names() -> set[str]:
+    schema = APP.openapi()
+    components = schema["components"]["schemas"]
+
+    def refs(node: Any, found: set[str]) -> None:
+        if isinstance(node, dict):
+            if "$ref" in node:
+                found.add(node["$ref"].rsplit("/", 1)[-1])
+            for value in node.values():
+                refs(value, found)
+        elif isinstance(node, list):
+            for value in node:
+                refs(value, found)
+
+    names: set[str] = set()
+    for operations in schema["paths"].values():
+        for operation in operations.values():
+            refs(operation.get("requestBody", {}), names)
+    pending = list(names)
+    while pending:  # iç içe modeller
+        more: set[str] = set()
+        refs(components[pending.pop()], more)
+        pending.extend(more - names)
+        names |= more
+    return names
+
+
+def _unbounded(node: Any, path: str, found: list[str]) -> None:
+    if isinstance(node, dict):
+        variants = node.get("anyOf", [])
+        # Ondalık (Decimal) alan: sayı ya da metin kabul eder; uzunluğu max_digits sınırlar.
+        decimal = any(v.get("type") == "number" for v in variants if isinstance(v, dict))
+        for key, value in node.items():
+            if key == "anyOf" and decimal:
+                continue
+            _unbounded(value, f"{path}.{key}", found)
+        pattern = str(node.get("pattern", ""))
+        bounded = any(k in node for k in ("maxLength", "enum", "const", "format")) or (
+            pattern.startswith("^") and pattern.endswith("$") and "*" not in pattern
+        )
+        if node.get("type") == "string" and not bounded:
+            found.append(path)
+        if node.get("type") == "array" and "maxItems" not in node:
+            found.append(f"{path} (liste)")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            _unbounded(value, f"{path}[{index}]", found)
+
+
+def test_every_request_string_and_list_is_bounded() -> None:
+    components = APP.openapi()["components"]["schemas"]
+    names = _request_schema_names()
+    assert len(names) >= 30
+    found: list[str] = []
+    for name in sorted(names):
+        _unbounded(components[name], name, found)
+    # Gövdenin en dış katmanı (ör. toplu fiyatlamadaki liste) isimli şema olmayabilir.
+    for path, operations in APP.openapi()["paths"].items():
+        for method, operation in operations.items():
+            for media, body in operation.get("requestBody", {}).get("content", {}).items():
+                _unbounded(body.get("schema", {}), f"{method.upper()} {path} [{media}]", found)
+    assert not found, f"Üst sınırı olmayan istek alanları: {found}"
