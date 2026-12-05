@@ -258,3 +258,23 @@ def test_app_env_has_no_default(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_app_env_must_be_exact(bad: str) -> None:
     with pytest.raises(ValidationError):
         build(app_env=bad)
+
+
+# --- Veritabanı zaman aşımları (DB-04) ---
+
+
+def test_db_timeout_defaults() -> None:
+    settings = build()
+    assert settings.db_connect_timeout_seconds == 10
+    assert settings.db_query_timeout_seconds == 30
+    assert settings.db_pool_timeout_seconds == 10
+
+
+@pytest.mark.parametrize(
+    "field", ["db_connect_timeout_seconds", "db_query_timeout_seconds", "db_pool_timeout_seconds"]
+)
+@pytest.mark.parametrize("bad", [0, -1, 301])
+def test_db_timeouts_cannot_be_disabled_or_huge(field: str, bad: int) -> None:
+    # 0 pyodbc'de "sınırsız" demektir.
+    with pytest.raises(ValidationError, match="zaman aşımı"):
+        build(**{field: bad})

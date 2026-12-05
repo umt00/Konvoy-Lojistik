@@ -55,8 +55,8 @@
 | FE-02 Güvenlik başlıkları | ✅ | API: `core/security_headers.py` (nosniff, X-Frame-Options DENY, no-referrer, no-store, sıkı CSP, COOP; prod'da HSTS), uçların kendi değeri korunur. Caddy: eksik olana HSTS, nosniff, DENY, Referrer-Policy, temel CSP; `Server` gizli. Ekranın script CSP'si gerçek ön yüzle sıkılaştırılır (FE-01). | E |
 | PRIV-01 Kişisel veri envanteri | ❌ | Yazılı envanter yok. `core/privacy.py` maskeleme var. | H |
 | PRIV-02 Yurt dışı aktarım kararı | ⚠️ | Gmail SMTP (Google) yurt dışı sağlayıcı. Yapay zekâ kapalı. Yazılı karar yok. | H |
-| PRIV-03 Log ve audit maskeli | ⚠️ | Audit maskeli (`core/privacy.py`). SQL hata loglarında parametreler gizlenmiyor (OBS-02). | G |
-| OBS-02 Log sanitizasyonu | ❌ | `core/db.py`: `hide_parameters` yok. | G |
+| PRIV-03 Log ve audit maskeli | ✅ | Audit maskeli (`core/privacy.py`). Beklenmeyen DB hatası log'a yalnız özetle yazılır (`core/errors.log_unhandled`, `db_errors.describe_db_error`): SQL Server'ın değeri geri yazan mesajı loglanmaz; uvicorn kopyası filtrede düşer. Test: `tests/unit/test_log_safety.py` | G |
+| OBS-02 Log sanitizasyonu | ✅ | `core/db.py`: `hide_parameters=True`; sürücü mesajı yerine güvenli özet (PRIV-03 satırı). Test: `tests/integration/test_db_engine.py`, `tests/unit/test_log_safety.py` | G |
 | TEST-01 Gerçek veritabanı | ✅ | Testler gerçek SQL Server'a karşı (`tests/integration`). | — |
 | TEST-04 Test kalitesi | ✅ | Hata kodu + alan doğrulanıyor; mutasyon analizi her fazda elle. | — |
 | TEST-05 Zaman deterministik | ✅ | `today_istanbul(now=...)` parametreli. Saat kaydırma koşusu yok (CI askıda). | — |
@@ -73,7 +73,7 @@
 | CFG-04 API dokümanı prod'da kapalı | ✅ | `test_docs_and_openapi_are_hidden_in_prod`. | — |
 | CFG-08 Linkler güvenilir adresten | ✅ | Linkler `APP_PUBLIC_URL`'den üretiliyor. | — |
 | TEN-03 Veritabanı düzeyinde RLS | ❌ | Yok. Uygulama kısıtlı DB hesabıyla bağlanıyor (`test_app_role.py`), tablo sahibi değil. | H |
-| DB-04 Havuz ve zaman aşımı | ⚠️ | Yalnız `pool_pre_ping`. Sorgu zaman aşımı yok. | G |
+| DB-04 Havuz ve zaman aşımı | ✅ | `core/db.py`: `pool_pre_ping`, `pool_recycle=1800`, bağlantı/sorgu/havuz zaman aşımları (`DB_*_TIMEOUT_SECONDS`, 0 kabul edilmez). Test: `tests/integration/test_db_engine.py` (5 sn'lik sorgu 1 sn'de iptal) | G |
 | DB-06 Audit değiştirilemez | ✅ | `010_audit_log.sql` append-only tetikleyici. | — |
 | OBS-01 Yapısal log | ⚠️ | `X-Request-ID` var; JSON log ve log yapılandırması yok. | G |
 | OBS-03 Liveness / readiness | ⚠️ | Tek `/health`, DB'ye bağlanıyor. Ayrım yok. | G |

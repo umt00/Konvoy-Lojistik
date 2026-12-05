@@ -142,6 +142,37 @@ def parse_db_error(exc: BaseException) -> DbViolation | None:
     return DbViolation(ViolationKind.OTHER, number, None)
 
 
+def find_db_error(exc: BaseException) -> DBAPIError | None:
+    """Hata zincirinde (`raise ... from`) bir veritabanı hatası varsa onu döndürür."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        if isinstance(current, DBAPIError):
+            return current
+        seen.add(id(current))
+        current = current.__cause__ or current.__context__
+    return None
+
+
+def describe_db_error(exc: DBAPIError) -> str:
+    """Log için GÜVENLİ özet: tür, SQLSTATE, SQL Server hata no ve kısıt adı (OBS-02).
+
+    Sürücünün mesaj metni BİLEREK yazılmaz: SQL Server bazı hatalarda kullanıcının girdiği
+    değeri metne geri koyar ("'x@y.com' yinelenen anahtar", "'...' int'e çevrilemedi").
+    Kısıt adları şemaya aittir, kişisel veri değildir.
+    """
+    args = getattr(exc.orig, "args", ())
+    first = args[0] if args else None
+    sqlstate = first if isinstance(first, str) and len(first) == 5 else "?"
+    violation = parse_db_error(exc)
+    number = violation.number if violation else "?"
+    constraint = violation.constraint if violation and violation.constraint else "-"
+    return (
+        f"{type(exc).__name__} ({type(exc.orig).__name__}) sqlstate={sqlstate} "
+        f"native={number} constraint={constraint}"
+    )
+
+
 def translate_db_error(exc: BaseException) -> AppError | None:
     """Bilinen veritabanı hatasını `AppError`'a çevirir; bilinmiyorsa `None` (yeniden fırlat)."""
     violation = parse_db_error(exc)

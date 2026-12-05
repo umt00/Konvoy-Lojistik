@@ -35,6 +35,8 @@ MAX_JWT_EXPIRE_MINUTES = 120
 MAX_SESSION_HOURS = 24
 # İstek gövdesi üst sınırının ayarlanabileceği aralık (bayt). Alt sınır logo yüklemesi sığsın diye.
 MAX_REQUEST_BODY_CEILING = 10 * 1024 * 1024
+# Veritabanı zaman aşımlarının üst sınırı (saniye).
+MAX_DB_TIMEOUT_SECONDS = 300
 # TRUSTED_PROXIES için "ters vekil yok, doğrudan bağlanan adres istemcidir" anlamındaki açık değer.
 NO_PROXY = "none"
 
@@ -78,6 +80,11 @@ class Settings(BaseSettings):
 
     # mssql+pyodbc://kullanici:sifre@sunucu:1433/ftl?driver=ODBC+Driver+18+for+SQL+Server
     database_url: SecretStr
+    # Veritabanı zaman aşımları (saniye, yönerge DB-04). Takılan bir sorgu ya da ulaşılamayan sunucu
+    # iş parçacıklarını sonsuza kadar tutmasın: süre dolunca istek hata alır, havuz serbest kalır.
+    db_connect_timeout_seconds: int = 10  # bağlantı kurma (giriş) süresi
+    db_query_timeout_seconds: int = 30  # tek SQL komutunun en uzun süresi (kilit beklemesi dahil)
+    db_pool_timeout_seconds: int = 10  # havuz doluyken boş bağlantı bekleme süresi
 
     # Token imzalama anahtarı. Sızarsa herkes geçerli token üretebilir; bu yüzden SecretStr
     # (repr/log'da "**********" görünür) ve asla log'a, hataya, yanıta yazılmaz.
@@ -187,6 +194,18 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"MAX_REQUEST_BODY_BYTES {MAX_LOGO_BYTES} ile {MAX_REQUEST_BODY_CEILING} arasında "
                 "olmalı (alt sınır: logo yüklemesi sığmalı)."
+            )
+        return value
+
+    @field_validator(
+        "db_connect_timeout_seconds", "db_query_timeout_seconds", "db_pool_timeout_seconds"
+    )
+    @classmethod
+    def db_timeouts_in_range(cls, value: int) -> int:
+        # 0 pyodbc'de "sınırsız" demektir; bilerek kabul edilmez.
+        if not 1 <= value <= MAX_DB_TIMEOUT_SECONDS:
+            raise ValueError(
+                f"Veritabanı zaman aşımı 1 ile {MAX_DB_TIMEOUT_SECONDS} sn arasında olmalı."
             )
         return value
 
