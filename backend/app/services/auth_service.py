@@ -8,6 +8,12 @@ Giriş iki adımlıdır (2FA; `MFA_ENABLED` açıkken):
     ADIM 2  verify_mfa(bilet, kod)                ->  kod doğruysa erişim token'ı verilir.
             resend_mfa(bilet)                     ->  kod gelmediyse yenisi (bekleme + saat sınırı).
 
+Oturum (SES-01/03):
+    refresh(token)  ->  geçerli token'ı yenisiyle değiştirir; girişin mutlak üst sınırını
+                        (`SESSION_MAX_HOURS`, token'daki `sat`) AŞAMAZ.
+    logout(ctx)     ->  kullanıcının "kart sürümünü" artırır: TÜM cihazlardaki oturumlar düşer.
+                        Tek cihazdan çıkış bilinçli olarak yok (jti iptal listesi gerekirdi).
+
 MFA kapalıysa ADIM 1 doğrudan erişim token'ı verir (eski davranış).
 
 Sorumluluklar bilinçli olarak ayrıdır:
@@ -44,6 +50,7 @@ from app.core.mail import OutgoingMail, brand_from, build_login_code_mail
 from app.core.request_meta import current_client_ip
 from app.core.security import (
     MfaChallengeClaims,
+    TokenClaims,
     TokenError,
     create_access_token,
     create_mfa_challenge_token,
@@ -94,6 +101,7 @@ class AuthenticatedUser:
     role: Role
     email: str
     full_name: str
+    token_version: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -260,7 +268,7 @@ class AuthService:
             raise _invalid_credentials()
 
         if not self._settings.mfa_enabled:
-            return self._complete_login(user, (AuthMethod.PASSWORD,))
+            return self._complete_login(user, (AuthMethod.PASSWORD.value,))
 
         ttl_minutes = self._settings.mfa_code_ttl_minutes
         challenge_token, _ = create_mfa_challenge_token(
@@ -326,7 +334,9 @@ class AuthService:
         # Transaction burada KAPANDI (commit): yanlış deneme sayacı kalıcı. Hata ancak şimdi.
         if authenticated is None:
             raise _invalid_code()
-        return self._complete_login(authenticated, (AuthMethod.PASSWORD, AuthMethod.OTP))
+        return self._complete_login(
+            authenticated, (AuthMethod.PASSWORD.value, AuthMethod.OTP.value)
+        )
 
     def resend_mfa(self, challenge_token: str) -> ResendResult:
         """Kod gelmediyse yenisini üretir. Bekleme süresi ya da saatlik sınır varsa üretmez."""
@@ -348,25 +358,72 @@ class AuthService:
     # ------------------------------------------------------------- token verme (ortak)
 
     def issue_token(
-        self, user: AuthenticatedUser, methods: tuple[AuthMethod, ...]
+        self,
+        user: AuthenticatedUser,
+        methods: tuple[str, ...],
+        *,
+        session_started_at: datetime | None = None,
     ) -> IssuedToken:
-        """Kimliği kanıtlanmış kullanıcı için JWT üretir. TÜM giriş yöntemleri bunu kullanır."""
+        """Kimliği kanıtlanmış kullanıcı için JWT üretir. TÜM giriş yöntemleri bunu kullanır.
+
+        `session_started_at` yalnız yenilemede verilir (ilk girişin anı); yeni girişte boştur.
+        """
         access_token, expires_at = create_access_token(
             user_id=user.user_id,
             tenant_id=user.tenant_id,
             role=user.role,
-            amr=tuple(method.value for method in methods),
+            amr=methods,
+            token_version=user.token_version,
             secret=self._secret,
             expires_minutes=self._settings.jwt_expire_minutes,
+            session_started_at=session_started_at,
+            session_max_minutes=self._settings.session_max_hours * 60,
         )
         return IssuedToken(access_token=access_token, expires_at=expires_at)
 
     def _complete_login(
-        self, user: AuthenticatedUser, methods: tuple[AuthMethod, ...]
+        self,
+        user: AuthenticatedUser,
+        methods: tuple[str, ...],
+        *,
+        session_started_at: datetime | None = None,
     ) -> LoginResult:
-        token = self.issue_token(user, methods)
+        token = self.issue_token(user, methods, session_started_at=session_started_at)
         expires_in = int((token.expires_at - datetime.now(UTC)).total_seconds())
         return LoginResult(user=user, token=token, expires_in=max(expires_in, 0))
+
+    # ------------------------------------------------------------- oturum: yenileme ve çıkış
+
+    def refresh(self, token: str) -> LoginResult:
+        """Geçerli bir erişim token'ını yenisiyle değiştirir (sessiz yenileme).
+
+        Yeni token aynı giriş anını (`sat`) ve aynı giriş yöntemlerini (`amr`) taşır; ömrü
+        `JWT_EXPIRE_MINUTES` kadardır ama girişin mutlak üst sınırını aşamaz. Üst sınır dolmuşsa
+        ya da token artık geçersizse (çıkış, parola/rol değişimi) aynı 401 döner.
+        """
+        claims, record = self._verify_session(token)
+        session_ends_at = claims.session_started_at + timedelta(
+            hours=self._settings.session_max_hours
+        )
+        if session_ends_at <= datetime.now(UTC):
+            raise _invalid_session()
+        return self._complete_login(
+            self._to_authenticated(record),
+            claims.amr,
+            session_started_at=claims.session_started_at,
+        )
+
+    def logout(self, ctx: RequestContext) -> None:
+        """Kullanıcının TÜM açık oturumlarını düşürür (kart sürümü +1) ve iz bırakır."""
+        with self._session.begin():
+            UserRepository(self._session, ctx.tenant_id).revoke_sessions(ctx.user_id)
+            self._audit.record(
+                tenant_id=ctx.tenant_id,
+                actor=AuditActor.of(ctx),
+                action=AuditAction.LOGOUT,
+                entity_type="session",
+                entity_id=ctx.user_id,
+            )
 
     # ------------------------------------------------------------- her istekte doğrulama
 
@@ -375,8 +432,20 @@ class AuthService:
 
         Reddedilen her durumda aynı 401 döner (ayrıntı istemciye verilmez):
         imza/süre hatası, kullanıcı yok, başka şirkete ait, pasif kullanıcı/şirket, rol değişmiş,
-        MFA açıkken e-posta kodu adımı geçilmemiş token.
+        kart sürümü değişmiş (çıkış, parola/rol/aktiflik değişimi), MFA açıkken e-posta kodu
+        adımı geçilmemiş token.
         """
+        _, record = self._verify_session(token)
+        return RequestContext(
+            user_id=record.user.id,
+            tenant_id=record.user.tenant_id,
+            role=Role(record.user.role),
+            email=record.user.email,
+            full_name=record.user.full_name,
+        )
+
+    def _verify_session(self, token: str) -> tuple[TokenClaims, UserRecord]:
+        """Token'ı çözer ve veritabanıyla teyit eder. Her istek ve yenileme BURADAN geçer."""
         try:
             claims = decode_access_token(token, secret=self._secret)
         except TokenError as exc:
@@ -395,13 +464,9 @@ class AuthService:
                 raise _invalid_session()
             if record.user.role != claims.role.value:
                 raise _invalid_session()
-            return RequestContext(
-                user_id=record.user.id,
-                tenant_id=record.user.tenant_id,
-                role=Role(record.user.role),
-                email=record.user.email,
-                full_name=record.user.full_name,
-            )
+            if record.user.token_version != claims.token_version:
+                raise _invalid_session()
+            return claims, record
 
     def get_profile(self, ctx: RequestContext) -> UserOut:
         """Giriş yapmış kullanıcının kendi bilgisi (`/auth/me`)."""
@@ -479,4 +544,5 @@ class AuthService:
             role=Role(record.user.role),
             email=record.user.email,
             full_name=record.user.full_name,
+            token_version=record.user.token_version,
         )

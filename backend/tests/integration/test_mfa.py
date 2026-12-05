@@ -261,6 +261,7 @@ def test_access_token_is_not_accepted_as_challenge(
         tenant_id=account.tenant_id,
         role=Role.OPERATOR,
         amr=("pwd", "otp"),
+        token_version=0,
         secret=settings.jwt_secret.get_secret_value(),
         expires_minutes=60,
     )
@@ -325,6 +326,7 @@ def test_password_only_token_is_rejected_when_mfa_is_enabled(
         tenant_id=account.tenant_id,
         role=Role(account.role),
         amr=("pwd",),
+        token_version=0,
         secret=settings.jwt_secret.get_secret_value(),
         expires_minutes=60,
     )

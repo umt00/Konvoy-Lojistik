@@ -20,6 +20,7 @@ WRITE_METHODS = {"post", "put", "patch", "delete"}
 AUDITED_ROUTES: dict[tuple[str, str], str] = {
     ("post", "/api/v1/auth/login"): "LOGIN_SUCCEEDED / LOGIN_FAILED",
     ("post", "/api/v1/auth/mfa/verify"): "LOGIN_SUCCEEDED / MFA_FAILED",
+    ("post", "/api/v1/auth/logout"): "LOGOUT",
     ("post", "/api/v1/auth/accept-invite"): "INVITE_ACCEPTED",
     ("post", "/api/v1/auth/forgot-password"): "PASSWORD_RESET_REQUESTED",
     ("post", "/api/v1/auth/reset-password"): "PASSWORD_RESET_COMPLETED",
@@ -64,6 +65,10 @@ EXEMPT_ROUTES: dict[tuple[str, str], str] = {
     ("post", "/api/v1/ai/parse-dispatch"): (
         "Yalnızca OKUR ve öneri döner; hiçbir şey kaydetmez (BR-AI-01). Gönderilen metin ve yanıt "
         "log'a yazılmaz (BR-AI-05); kullanım yalnız uzunluk/süre/kaynak olarak loglanır."
+    ),
+    ("post", "/api/v1/auth/refresh"): (
+        "Yalnızca geçerli oturumun token'ını yeniler; kalıcı veri değişmez. Her yenileme "
+        "denetime yazılsaydı ekran açık kaldıkça kayıt şişerdi (girişin kendisi zaten kayıtlı)."
     ),
     ("post", "/api/v1/auth/mfa/resend"): (
         "Yalnızca bekleyen giriş kodunu yeniler; kalıcı iş verisi değişmez "

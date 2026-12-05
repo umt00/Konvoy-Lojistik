@@ -24,6 +24,12 @@ ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 MIN_JWT_SECRET_LENGTH = 32
 # .env.example içindeki yer tutucu. Gerçek anahtar yerine yanlışlıkla bu kalmasın diye reddedilir.
 PLACEHOLDER_PREFIX = "change-me"
+# Erişim token'ı ömrü sınırları (dakika). Üst sınır yönerge SES-01 (15-120 dk); alt sınır 1,
+# testlerin süre dolumunu kısa sürede sınayabilmesi için.
+MIN_JWT_EXPIRE_MINUTES = 1
+MAX_JWT_EXPIRE_MINUTES = 120
+# Bir girişin yenilemeyle uzatılabileceği en uzun süre (saat).
+MAX_SESSION_HOURS = 24
 
 
 class Settings(BaseSettings):
@@ -47,8 +53,12 @@ class Settings(BaseSettings):
     # Token imzalama anahtarı. Sızarsa herkes geçerli token üretebilir; bu yüzden SecretStr
     # (repr/log'da "**********" görünür) ve asla log'a, hataya, yanıta yazılmaz.
     jwt_secret: SecretStr
-    # Token ömrü (dakika). Rapor ADR-09: 8 saat = bir iş günü.
-    jwt_expire_minutes: int = 480
+    # Erişim token'ı ömrü (dakika). Yönerge SES-01: en çok 120. Ekran açıkken token
+    # `POST /auth/refresh` ile sessizce yenilenir; kullanıcı gün içinde yeniden kod girmez.
+    jwt_expire_minutes: int = 120
+    # Bir girişin (parola + kod) en uzun ömrü (saat). Yenileme bu sınırı AŞAMAZ: süre dolunca
+    # yeniden giriş gerekir. 10 saat = bir iş günü + pay.
+    session_max_hours: int = 10
 
     # Virgülle ayrılmış izinli tarayıcı kökenleri (frontend adresi). Boşsa CORS kapalıdır.
     cors_origins: str = ""
@@ -125,8 +135,18 @@ class Settings(BaseSettings):
     @field_validator("jwt_expire_minutes")
     @classmethod
     def expire_minutes_must_be_positive(cls, value: int) -> int:
-        if value < 1:
-            raise ValueError("JWT_EXPIRE_MINUTES en az 1 olmalı.")
+        if not MIN_JWT_EXPIRE_MINUTES <= value <= MAX_JWT_EXPIRE_MINUTES:
+            raise ValueError(
+                f"JWT_EXPIRE_MINUTES {MIN_JWT_EXPIRE_MINUTES} ile {MAX_JWT_EXPIRE_MINUTES} "
+                "arasında olmalı (yönerge SES-01; uzun oturum için yenileme kullanılır)."
+            )
+        return value
+
+    @field_validator("session_max_hours")
+    @classmethod
+    def session_max_hours_in_range(cls, value: int) -> int:
+        if not 1 <= value <= MAX_SESSION_HOURS:
+            raise ValueError(f"SESSION_MAX_HOURS 1 ile {MAX_SESSION_HOURS} arasında olmalı.")
         return value
 
     @field_validator(

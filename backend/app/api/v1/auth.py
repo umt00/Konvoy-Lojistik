@@ -6,6 +6,11 @@ Giriş iki adımlıdır (2FA, `MFA_ENABLED` açıkken):
        POST /mfa/resend   kod gelmediyse yeniden gönder
 MFA kapalıysa /login doğrudan "authenticated" döner.
 
+Oturum:
+    POST /refresh   geçerli token ile yeni token (ekran açıkken sessiz yenileme; girişin
+                    mutlak üst sınırı SESSION_MAX_HOURS aşılamaz)
+    POST /logout    tüm cihazlardan çıkış (açık token'ların hepsi düşer)
+
 E-posta, yanıt döndükten SONRA arka planda gönderilir (`BackgroundTasks`): SMTP yavaşlığı yanıtı
 etkilemez ve "e-posta var mı yok mu" süre farkından anlaşılamaz.
 """
@@ -16,7 +21,7 @@ from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Request
 
-from app.api.deps import AuthServiceDep, CurrentContext, EmailSenderDep
+from app.api.deps import AuthServiceDep, BearerToken, CurrentContext, EmailSenderDep
 from app.core.envelope import Envelope, ok
 from app.core.mail import deliver
 from app.core.middleware import request_id_of
@@ -30,6 +35,7 @@ from app.schemas.auth import (
     MfaVerifyRequest,
     UserOut,
 )
+from app.schemas.users import MessageData
 from app.services.auth_service import LoginResult, MfaPending
 
 router = APIRouter(prefix="/auth", tags=["Kimlik doğrulama"])
@@ -144,3 +150,38 @@ def resend_mfa(
 def me(request: Request, ctx: CurrentContext, service: AuthServiceDep) -> Envelope[UserOut]:
     """Token'a ait kullanıcıyı döndürür. Token'ın çalıştığını denemek için kullanılır."""
     return ok(service.get_profile(ctx), request_id_of(request))
+
+
+@router.post(
+    "/refresh",
+    response_model=Envelope[LoginAuthenticated],
+    summary="Token'ı yenile (sessiz yenileme)",
+    responses=_UNAUTHORIZED,
+)
+def refresh(
+    request: Request, token: BearerToken, service: AuthServiceDep
+) -> Envelope[LoginAuthenticated]:
+    """Geçerli erişim token'ını yenisiyle değiştirir. Ekran açıkken, token süresi dolmadan
+    (ör. kalan süre 10 dakikanın altına inince) çağrılır; kullanıcı yeniden kod girmez.
+
+    Yeni token'ın ömrü `expires_in` ile döner. Girişin üst sınırı (varsayılan 10 saat) dolunca,
+    çıkış yapılmışsa ya da parola/rol değişmişse `401` döner: kullanıcı yeniden giriş yapar.
+    Süresi dolmuş token yenilenemez.
+    """
+    result = service.refresh(token)
+    return ok(_authenticated(result), request_id_of(request))
+
+
+@router.post(
+    "/logout",
+    response_model=Envelope[MessageData],
+    summary="Çıkış yap (tüm cihazlardan)",
+    responses=_UNAUTHORIZED,
+)
+def logout(request: Request, ctx: CurrentContext, service: AuthServiceDep) -> Envelope[MessageData]:
+    """Kullanıcının TÜM açık oturumlarını düşürür (bu cihaz dahil, diğer cihazlar da).
+
+    Ekran token'ı kendi tarafında da silmelidir. Tek cihazdan çıkış yoktur (bilinçli karar).
+    """
+    service.logout(ctx)
+    return ok(MessageData(message="Çıkış yapıldı."), request_id_of(request))

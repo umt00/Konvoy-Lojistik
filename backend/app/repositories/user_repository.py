@@ -14,8 +14,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any, cast
 
-from sqlalchemy import Select, case, exists, func, select, true, update
+from sqlalchemy import CursorResult, Select, case, exists, func, select, true, update
 from sqlalchemy.orm import Session
 
 from app.models.account_token import PURPOSE_INVITE, AccountToken
@@ -156,17 +157,57 @@ class UserRepository(TenantRepository[User]):
     def count_admin_seats(self) -> int:
         return int(self._session.execute(self._seat_filter(admins_only=True)).scalar_one())
 
+    # Kimlik bilgisini değiştiren her yazım (parola, rol, aktiflik) kullanıcının açık oturumlarını
+    # DÜŞÜRÜR (SES-03). Kural burada, tek yerde: API, komut satırı ya da başka bir servis hangi
+    # yoldan çağırırsa çağırsın iptal unutulamaz.
+
     def set_password(self, user: User, password_hash: str) -> None:
         user.password_hash = password_hash
         self._session.flush()
+        self._bump_token_version(user)
 
     def set_role(self, user: User, role: str) -> None:
         user.role = role
         self._session.flush()
+        self._bump_token_version(user)
 
     def set_active(self, user: User, active: bool) -> None:
         user.is_active = active
         self._session.flush()
+        # Yeniden aktifleştirmede de artar: pasife alınmadan önceki token'lar geri canlanmasın.
+        self._bump_token_version(user)
+
+    def revoke_sessions(self, user_id: int) -> bool:
+        """Kullanıcının tüm açık oturumlarını düşürür (çıkış). Kullanıcı bulunduysa True."""
+        result = cast(
+            CursorResult[Any],
+            self._session.execute(
+                update(User)
+                .where(User.id == user_id, User.tenant_id == self._tenant_id)
+                .values(token_version=User.token_version + 1)
+                .execution_options(synchronize_session=False)
+            ),
+        )
+        return bool(result.rowcount)
+
+    def revoke_all_sessions(self) -> int:
+        """Şirketteki HERKESİN oturumunu düşürür (olay müdahalesi). Etkilenen kullanıcı sayısı."""
+        result = cast(
+            CursorResult[Any],
+            self._session.execute(
+                update(User)
+                .where(User.tenant_id == self._tenant_id)
+                .values(token_version=User.token_version + 1)
+                .execution_options(synchronize_session=False)
+            ),
+        )
+        return int(result.rowcount)
+
+    def _bump_token_version(self, user: User) -> None:
+        """`token_version`'ı SQL içinde artırır (CON-02: Python'da `+= 1` eşzamanlı artış yutar)."""
+        self.revoke_sessions(user.id)
+        # Bellekteki eski değer kullanılmasın: sonraki okumada veritabanından tazelenir.
+        self._session.expire(user, ["token_version"])
 
     def touch_last_login(self, user_id: int, when: datetime) -> None:
         """Son giriş zamanını günceller (UTC, saat dilimsiz DATETIME2 olarak saklanır)."""

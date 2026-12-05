@@ -76,7 +76,8 @@ services:
       # adreste özel kodlama gerekmez.
       DATABASE_URL: mssql+pyodbc://${APP_DB_USER:-ftl_app}:${APP_DB_PASSWORD}@db:1433/ftl?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET tanımlı olmalı (deploy/.env.shared)}
-      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-480}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
+      SESSION_MAX_HOURS: ${SESSION_MAX_HOURS:-10}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       # Davet ve parola sıfırlama e-postalarındaki bağlantıların adresi (ekranın adresi). Canlıda https://
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:5173}

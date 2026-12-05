@@ -9,7 +9,8 @@ Güvenlik kararları:
   * Token algoritması SABİT: yalnızca HS256. Çözerken `algorithms=["HS256"]` verilir; bu,
     "alg=none" ve algoritma karıştırma saldırılarını engeller.
   * İKİ AYRI TOKEN TÜRÜ vardır ve birbirinin yerine geçemez:
-      - "access": korumalı uç noktalara girişte kullanılan erişim token'ı (8 saat).
+      - "access": korumalı uç noktalara girişte kullanılan erişim token'ı (en çok 120 dk;
+                  `POST /auth/refresh` ile girişin mutlak üst sınırına kadar yenilenir).
       - "mfa"   : parola adımı geçildikten sonra verilen, YALNIZCA e-posta kodunu doğrulamaya
                   yarayan kısa ömürlü "doğrulama bileti" (10 dk). Rol/yetki taşımaz.
     Ayrım iki katmanlıdır: (1) `typ` claim'i, (2) her tür AYRI TÜRETİLMİŞ anahtarla imzalanır
@@ -18,6 +19,10 @@ Güvenlik kararları:
   * Zorunlu claim'ler eksikse token geçersizdir.
   * Token'ın içindeki rol/tenant yalnızca BEYAN'dır; her istekte veritabanıyla doğrulanır
     (services/auth_service.py).
+  * `ver` kullanıcının "kart sürümü"dür (`users.token_version`). Her istekte veritabanıyla
+    karşılaştırılır; çıkış, parola/rol/aktiflik değişimi değeri artırır ve eski token'lar düşer.
+  * `sat` ("session authenticated at") girişin (parola + kod) yapıldığı andır. Yenilenen token
+    aynı `sat`'ı taşır; böylece yenileme bir oturumu sonsuza dek uzatamaz.
   * `amr` ("authentication methods references", RFC 8176) claim'i girişin nasıl yapıldığını
     söyler: ["pwd"] yalnız parola, ["pwd","otp"] parola + e-posta kodu. İleride "totp" gibi
     yöntemler eklenirse tüketen kod değişmez.
@@ -51,7 +56,7 @@ CLOCK_SKEW_SECONDS = 10
 TOKEN_TYPE_ACCESS = "access"
 TOKEN_TYPE_MFA = "mfa"
 
-ACCESS_REQUIRED_CLAIMS = ["sub", "tid", "role", "iat", "exp", "typ"]
+ACCESS_REQUIRED_CLAIMS = ["sub", "tid", "role", "ver", "sat", "iat", "exp", "typ"]
 MFA_REQUIRED_CLAIMS = ["sub", "tid", "iat", "exp", "typ"]
 
 OTP_LENGTH = 6
@@ -117,6 +122,8 @@ class TokenClaims:
     tenant_id: int
     role: Role
     amr: tuple[str, ...]
+    token_version: int
+    session_started_at: datetime
     issued_at: datetime
     expires_at: datetime
 
@@ -161,22 +168,33 @@ def create_access_token(
     tenant_id: int,
     role: Role,
     amr: tuple[str, ...],
+    token_version: int,
     secret: str,
     expires_minutes: int,
+    session_started_at: datetime | None = None,
+    session_max_minutes: int | None = None,
     now: datetime | None = None,
 ) -> tuple[str, datetime]:
     """İmzalı ERİŞİM token'ı üretir. (token, bitiş zamanı) döndürür.
 
-    `now` yalnızca testlerde zamanı sabitlemek içindir.
+    `session_started_at` verilmezse giriş şimdi yapılmış sayılır (yeni giriş). Yenilemede
+    ilk girişin anı verilir. `session_max_minutes` verilirse bitiş, girişin mutlak üst sınırını
+    aşamaz. `now` yalnızca testlerde zamanı sabitlemek içindir.
     """
     issued_at = now or datetime.now(UTC)
+    started_at = session_started_at or issued_at
     expires_at = issued_at + timedelta(minutes=expires_minutes)
+    if session_max_minutes is not None:
+        expires_at = min(expires_at, started_at + timedelta(minutes=session_max_minutes))
     payload: dict[str, object] = {
         "typ": TOKEN_TYPE_ACCESS,
         "sub": str(user_id),  # JWT standardı: sub metin olmalı
         "tid": tenant_id,
         "role": role.value,
         "amr": list(amr),
+        "ver": token_version,
+        # PyJWT yalnız standart zaman alanlarını (iat, exp) çevirir; `sat` elle saniyeye.
+        "sat": int(started_at.timestamp()),
         "iat": issued_at,
         "exp": expires_at,
     }
@@ -195,11 +213,17 @@ def decode_access_token(token: str, *, secret: str) -> TokenClaims:
         amr = payload.get("amr", [])
         if not isinstance(amr, list) or not all(isinstance(item, str) for item in amr):
             raise TokenError("amr geçersiz")
+        version = payload["ver"]
+        # bool, int'in alt türüdür; `true` sürüm sayılmasın.
+        if not isinstance(version, int) or isinstance(version, bool) or version < 0:
+            raise TokenError("ver geçersiz")
         return TokenClaims(
             user_id=int(str(payload["sub"])),
             tenant_id=int(str(payload["tid"])),
             role=Role(str(payload["role"])),
             amr=tuple(amr),
+            token_version=version,
+            session_started_at=_to_datetime(payload["sat"]),
             issued_at=_to_datetime(payload["iat"]),
             expires_at=_to_datetime(payload["exp"]),
         )

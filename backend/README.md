@@ -264,8 +264,10 @@ login (parola)  ->  [MFA açıksa: e-posta kodu]  ->  JWT (kim, hangi şirket, r
 her istek       ->  JWT'yi doğrula  ->  kullanıcıyı veritabanıyla TEKRAR doğrula  ->  RequestContext
 ```
 
-* Erişim token'ı yalnızca HS256, 8 saat. İçinde: `sub`, `tid`, `role`, `amr` (`["pwd"]` ya da `["pwd","otp"]`), `typ`, `iat`, `exp`.
-* Her istekte kullanıcı veritabanından okunur: pasife alınan kullanıcı/şirket ya da değişen rol token'ı geçersiz kılar.
+* Erişim token'ı yalnızca HS256, **120 dk** (`JWT_EXPIRE_MINUTES`, en çok 120). İçinde: `sub`, `tid`, `role`, `amr` (`["pwd"]` ya da `["pwd","otp"]`), `ver` (kart sürümü), `sat` (giriş anı), `typ`, `iat`, `exp`.
+* **Sessiz yenileme:** ekran açıkken, token bitmeden `POST /auth/refresh` çağrılır; yeni token aynı `sat`'ı taşır. Girişin mutlak üst sınırı `SESSION_MAX_HOURS` (10 saat): dolunca yeniden giriş (parola + kod) gerekir.
+* **Oturum iptali:** `users.token_version` (migration 017). Çıkış (`POST /auth/logout`, tüm cihazlardan), parola sıfırlama, rol değişimi, pasife alma ve yeniden aktifleştirme bu değeri SQL içinde +1 yapar; eski token'lar 401 alır. Olay anında: `scripts/revoke_sessions.py --email ... | --code ... | --all-tenants --yes`.
+* Her istekte kullanıcı veritabanından okunur: pasife alınan kullanıcı/şirket, değişen rol ya da değişen kart sürümü token'ı geçersiz kılar.
 * Başarısız girişte (e-posta yok, parola yanlış, hesap pasif) hep aynı `401` ve aynı mesaj döner; yanıt süresi de eşitlenir.
 * Başka şirketin kaydı için `404` döner (varlığı sızdırılmaz). `tenant_id` yalnızca token'dan gelir.
 * Yeni korumalı router: `APIRouter(dependencies=[Depends(get_current_context)])`. Rol sınırı: `Depends(require_roles(Role.ADMIN))`.

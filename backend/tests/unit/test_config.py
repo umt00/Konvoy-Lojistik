@@ -20,7 +20,8 @@ def build(**overrides: object) -> Settings:
 
 def test_valid_settings_load() -> None:
     settings = build()
-    assert settings.jwt_expire_minutes == 480
+    assert settings.jwt_expire_minutes == 120
+    assert settings.session_max_hours == 10
     assert settings.app_env == "local"
     assert settings.docs_enabled is True
 
@@ -50,6 +51,21 @@ def test_secrets_are_hidden_in_repr() -> None:
 def test_expire_minutes_must_be_positive() -> None:
     with pytest.raises(ValidationError):
         build(jwt_expire_minutes=0)
+
+
+def test_expire_minutes_upper_limit_is_120() -> None:
+    """Yönerge SES-01: erişim token'ı en çok 120 dk (uzun oturum yenilemeyle)."""
+    assert build(jwt_expire_minutes=120).jwt_expire_minutes == 120
+    with pytest.raises(ValidationError):
+        build(jwt_expire_minutes=121)
+
+
+def test_session_max_hours_limits() -> None:
+    assert build(session_max_hours=1).session_max_hours == 1
+    assert build(session_max_hours=24).session_max_hours == 24
+    for bad in (0, 25):
+        with pytest.raises(ValidationError):
+            build(session_max_hours=bad)
 
 
 def test_docs_are_disabled_in_prod() -> None:

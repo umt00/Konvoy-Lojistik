@@ -82,14 +82,21 @@ def get_audit_query_service(session: SessionDep) -> AuditQueryService:
 AuditQueryServiceDep = Annotated[AuditQueryService, Depends(get_audit_query_service)]
 
 
-def get_current_context(
+def get_bearer_token(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
-    service: AuthServiceDep,
-) -> RequestContext:
-    """Token'ı doğrular ve isteği yapan kullanıcının bağlamını (id, tenant, rol) döndürür."""
+) -> str:
+    """`Authorization: Bearer ...` başlığındaki ham token. Yoksa 401 (veritabanına dokunmadan)."""
     if credentials is None:
         raise AppError(ErrorCode.UNAUTHORIZED, "Kimlik doğrulaması gerekli.")
-    return service.resolve_context(credentials.credentials)
+    return credentials.credentials
+
+
+BearerToken = Annotated[str, Depends(get_bearer_token)]
+
+
+def get_current_context(token: BearerToken, service: AuthServiceDep) -> RequestContext:
+    """Token'ı doğrular ve isteği yapan kullanıcının bağlamını (id, tenant, rol) döndürür."""
+    return service.resolve_context(token)
 
 
 CurrentContext = Annotated[RequestContext, Depends(get_current_context)]

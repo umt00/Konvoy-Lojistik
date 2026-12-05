@@ -60,6 +60,8 @@ class AuditAction(StrEnum):
     LOGIN_FAILED = "LOGIN_FAILED"
     LOGIN_LOCKED = "LOGIN_LOCKED"  # deneme sınırı aşıldı, giriş geçici kilitlendi
     MFA_FAILED = "MFA_FAILED"
+    LOGOUT = "LOGOUT"  # kullanıcı tüm cihazlardan çıktı (kart sürümü +1)
+    SESSIONS_REVOKED = "SESSIONS_REVOKED"  # olay müdahalesi: komut satırından toplu oturum iptali
 
     # --- İş alanı (ADR-14: veri yazan her işlem iz bırakır; ilgili faz eklendikçe kullanılır) ---
     TENANT_PROFILE_UPDATED = "TENANT_PROFILE_UPDATED"

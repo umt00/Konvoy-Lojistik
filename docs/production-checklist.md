@@ -25,11 +25,11 @@
 | AUTH-02 Argon2id | ✅ | `core/security.py` (pwdlib Argon2). | — |
 | AUTH-03 Kullanıcı keşfi yok | ✅ | `core/security.py`: bilinmeyen kullanıcıda sahte özet doğrulaması; tek tip 401. | — |
 | AUTH-04 2FA brute-force dayanımı | ✅ | `core/security.py` HMAC kod özeti + `compare_digest`; `test_mfa.py` deneme sınırı, yeniden gönderim beklemesi. | — |
-| AUTH-05 Tek kullanımlık linkler | ⚠️ | Token HMAC özetiyle saklanıyor (`user_service.py`). Token URL **yolunda** (`/invitations/{token}`): erişim loguna düşer. Kullanılınca açık oturumlar düşmüyor (SES-03). | C, G |
+| AUTH-05 Tek kullanımlık linkler | ⚠️ | Token HMAC özetiyle saklanıyor (`user_service.py`). Sıfırlama kullanılınca açık oturumlar düşüyor (C, `test_password_reset_revokes_sessions_opened_with_the_old_password`). Kalan: token API'de URL **yolunda** (`GET /invitations/{token}`) erişim loguna düşer. | G |
 | AUTH-06 E-posta değiştirme akışı | N/A | E-posta değiştirme ucu yok. Eklenirse bu madde zorunlu. | — |
-| SES-01 Token kısa ömürlü, sabit algoritma | ⚠️ | Algoritma sabit, zorunlu iddialar doğrulanıyor. Ömür **480 dk**; yönerge 15–120 dk diyor. | C |
+| SES-01 Token kısa ömürlü, sabit algoritma | ✅ | Algoritma sabit, zorunlu iddialar (`ver`, `sat` dahil) doğrulanıyor. Ömür 120 dk (`config.py` üst sınır, `test_expire_minutes_upper_limit_is_120`); `POST /auth/refresh` girişin 10 saatlik mutlak sınırını aşamaz (`test_refresh_cannot_extend_a_session_past_its_absolute_limit`). | — |
 | SES-02 Her istekte DB doğrulaması | ✅ | `auth_service.resolve_context`: kullanıcı + şirket aktif mi, rol eşleşiyor mu, her istekte. | — |
-| SES-03 Oturum iptali (logout, olaylar) | ❌ | Logout ucu yok. Şifre sıfırlanınca eski token'lar süresi bitene kadar geçerli. | C |
+| SES-03 Oturum iptali (logout, olaylar) | ✅ | `users.token_version` (017). Çıkış, parola sıfırlama, rol, pasife alma, yeniden aktifleştirme SQL içinde +1 (`UserRepository`); `tests/integration/test_sessions.py` her olayı ve eşzamanlı artışı sınar. Tasarım kararı: çıkış tüm cihazlardan. | — |
 | AUTHZ-01 Her uç sınıflandırılmış | ⚠️ | İzinler `require_permission` ile; `test_app_wiring.py` korumalı uçta token şartını sınıyor. "Her uç bir sınıfa sahip" tamlık taraması yok. | G |
 | AUTHZ-02..04 Nesne yetkisi, görünürlük, yabancı anahtar | ✅ | Repository tenant'a bağlı (`repositories/base.py`), başka şirket kaydı bulunmaz → 404; bileşik FK'ler (`002_constraints.sql`). | — |
 | AUTHZ-05 Mass assignment yok | ⚠️ | Çoğu giriş şeması `extra="forbid"`; `schemas/auth.py`, `schemas/users.py` değil (fazla alan sessizce atılıyor, yazılmıyor). Tutarlılık için düzeltilecek. | G |
@@ -80,10 +80,10 @@
 | TEST-02 Coverage tabanı | ❌ | Ölçülmüyor. | H |
 | TEST-06 Rastgele sıra | ❌ | Yok. | H |
 | BCK-02 RPO/RTO yazılı | ❌ | Yok. | I |
-| PROC-04 Olay müdahale planı | ❌ | Yok. "Tüm oturumları düşür" komutu da yok (SES-03 ile gelecek). | C, H |
+| PROC-04 Olay müdahale planı | ⚠️ | "Oturumları düşür" komutu var: `scripts/revoke_sessions.py` (kullanıcı / şirket / herkes). Yazılı plan ve tatbikat yok. | H |
 
 ## Plan adımları
-* **C** Oturum iptali: `token_version`, logout, şifre sıfırlama/rol/pasife almada iptal, token ömrü kararı.
+* **C** ~~Oturum iptali~~ BİTTİ (5 Aralık): `token_version`, logout, refresh, `revoke_sessions.py`; token ömrü 120 dk + 10 saat oturum (Lead kararı: seçenek 1).
 * **D** Güvenilir proxy listesi ile gerçek istemci IP'si.
 * **E** Güvenlik başlıkları (API + Caddy), Caddy gövde sınırı.
 * **F** Tehlikeli betiklere ortam koruması, `APP_ENV` varsayılanının kaldırılması.

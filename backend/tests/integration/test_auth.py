@@ -35,6 +35,7 @@ def token_for(settings: Settings, account: Account, **overrides: object) -> str:
         "tenant_id": account.tenant_id,
         "role": Role(account.role),
         "amr": ("pwd",),
+        "token_version": 0,
         "secret": settings.jwt_secret.get_secret_value(),
         "expires_minutes": 60,
     }
