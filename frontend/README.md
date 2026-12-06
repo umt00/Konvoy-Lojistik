@@ -18,3 +18,12 @@ npm run generate:api
 ```
 
 Son komut, API sözleşmesi değiştiğinde `docs/api/openapi.json` üzerinden TypeScript tiplerini yeniden üretir.
+
+Tarayıcı kontrolleri derlenmiş arayüzü örnek API yanıtlarıyla çalıştırır.
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+Yayın paketi `frontend/Dockerfile` ile oluşturulur. Ortak ortam için depo kökünden `deploy/dc.sh up -d --build` çalıştırılır. Arayüz ve API aynı alan adından sunulur.

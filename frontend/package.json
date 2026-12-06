@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "lint": "eslint src",
-    "generate:api": "openapi-typescript ../docs/api/openapi.json -o src/api/schema.d.ts"
+    "generate:api": "openapi-typescript ../docs/api/openapi.json -o src/api/schema.d.ts",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -20,6 +21,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@playwright/test": "^1.62.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",

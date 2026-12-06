@@ -22,23 +22,24 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, options: {
-  method?: "POST" | "PATCH";
+  method?: "POST" | "PATCH" | "DELETE";
   body?: unknown;
   token?: string;
   signal?: AbortSignal;
   headers?: Record<string, string>;
 } = {}) {
   const { body, token, headers, method, signal } = options;
+  const raw = body instanceof Blob;
   const response = await fetch("/api/v1" + path, {
     method,
     signal,
     headers: {
       Accept: "application/json",
-      ...(body !== undefined && { "Content-Type": "application/json" }),
+      ...(body !== undefined && { "Content-Type": raw ? body.type : "application/json" }),
       ...(token && { Authorization: "Bearer " + token }),
       ...headers,
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
   });
   if (response.status === 401 && token) {
     window.dispatchEvent(new CustomEvent("konvoy:unauthorized", { detail: token }));

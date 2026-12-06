@@ -13,7 +13,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import and_, case, exists, false, func, or_, select, true
+from sqlalchemy import and_, case, exists, false, func, select, true
 
 from app.models.expense import Expense
 from app.models.invoice import Invoice
@@ -25,6 +25,7 @@ from app.models.transport_note import TransportNote
 from app.models.vehicle import Vehicle
 from app.repositories.base import TenantRepository
 from app.repositories.queries.ledger import CURRENCY
+from app.repositories.queries.ready_items import ready_pricing_condition
 
 TOP_DEBTORS = 5
 TOP_VEHICLES = 10
@@ -100,11 +101,7 @@ class DashboardQueries(TenantRepository[TransportJob]):
         line_total = case(
             (per_trip, job.unit_price), else_=func.round(quantity * job.unit_price, 2)
         )
-        complete = and_(
-            job.customer_id.is_not(None),
-            job.unit_price.is_not(None),
-            or_(per_trip, and_(quantity > 0, job.unit.is_not(None))),
-        )
+        complete = ready_pricing_condition()
         already_invoiced = exists().where(
             InvoiceItem.tenant_id == self._tenant_id,
             InvoiceItem.transport_note_id == TransportNote.id,

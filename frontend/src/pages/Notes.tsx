@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, FileText, Plus, Printer } from "lucide-react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, queryString, type Schema } from "../api/client";
 import { useOffice } from "../api/office";
 import { Pagination } from "../components/Pagination";
@@ -76,7 +77,7 @@ export function Notes() {
 }
 
 export function NoteDetail() {
-  const { token, canWrite } = useOffice();
+  const { token, canWrite, canManageTransport } = useOffice();
   const { id } = useParams();
   const note = useQuery({
     queryKey: ["note", id],
@@ -105,5 +106,55 @@ export function NoteDetail() {
         ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
     </section>}
+    {record && <section className="panel form-section note-history">
+      <h2>İrsaliye geçmişi</h2>
+      {record.events.length ? <ol>{record.events.map(event => <li key={event.id}>
+        <strong>{eventTitles[event.event_type] ?? event.event_type}</strong>
+        <span>{eventTime.format(new Date(event.occurred_at + "Z"))} · Kullanıcı {event.user_id}</span>
+        {event.detail && <small>{event.event_type === "PRINT_CONFIRMED" ? `Baskı isteği ${event.detail}` : event.detail}</small>}
+      </li>)}</ol> : <p>Olay kaydı bulunamadı.</p>}
+    </section>}
+    {record?.status === "ISSUED" && canManageTransport && <CancelNote key={record.id} record={record} token={token} />}
   </>;
+}
+
+const eventTitles: Record<string, string> = {
+  ISSUED: "İrsaliye düzenlendi", PRINTED: "Baskı isteği", REPRINTED: "Yeniden baskı isteği",
+  PRINT_CONFIRMED: "Fiziksel baskı onaylandı", CANCELLED: "İrsaliye iptal edildi",
+};
+const eventTime = new Intl.DateTimeFormat("tr-TR", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Istanbul",
+});
+
+function CancelNote({ record, token }: { record: Schema["NoteDetail"]; token: string }) {
+  const [open, setOpen] = useState(false);
+  const cache = useQueryClient();
+  const navigate = useNavigate();
+  const cancel = useMutation({
+    mutationFn: (reason: string) => api<Schema["NoteOut"]>(`/transport-notes/${record.id}/cancel`, {
+      method: "POST", token, body: { reason_code: "WRONG_DATA", reason_text: reason || null } satisfies Schema["CancelNoteRequest"],
+    }),
+    onSuccess: () => {
+      for (const key of ["jobs", "job", "notes", "note", "dashboard", "invoice-ready"]) {
+        void cache.invalidateQueries({ queryKey: [key] });
+      }
+      navigate(`/irsaliyeler/taslak/${record.job_id}`);
+    },
+  });
+  return <section className="panel form-section note-history">
+    <h2>Yanlış bilgiyle düzenlenen irsaliye</h2>
+    {!open ? <button className="button" onClick={() => setOpen(true)}>İrsaliyeyi iptal et</button> :
+      <form className="delivery-form" onSubmit={event => {
+        event.preventDefault();
+        if (!cancel.isPending) cancel.mutate(String(new FormData(event.currentTarget).get("reason") ?? "").trim());
+      }}>
+        <p>Belge numarası iptal edilir ve sefer taslağa döner.</p>
+        <Input label="İptal açıklaması" name="reason" maxLength={500} disabled={cancel.isPending} />
+        <Problem error={cancel.error} />
+        <div className="form-actions">
+          <button className="button" type="button" disabled={cancel.isPending} onClick={() => setOpen(false)}>Vazgeç</button>
+          <button className="button danger" disabled={cancel.isPending}>İrsaliye iptalini onayla</button>
+        </div>
+      </form>}
+  </section>;
 }

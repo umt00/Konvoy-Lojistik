@@ -2,7 +2,7 @@ import { useId } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ArrowRight, Banknote, CircleCheck, ClipboardList, FileCheck2, FileClock, FileText, Plus, Truck, Wallet, type LucideIcon } from "lucide-react";
-import { api, type Schema } from "../api/client";
+import { api, queryString, type Schema } from "../api/client";
 import { canReadExpenses, canReadInvoices, canReadLedger, useOffice } from "../api/office";
 import { dateLabel, moneyLabel, Problem } from "../components/ui";
 import "./dashboard.css";
@@ -43,7 +43,7 @@ export function Dashboard() {
           <Metric icon={Truck} label="Sevk edilen" value={number.format(jobs.dispatched)}
             detail={`${number.format(jobs.open_total ?? jobs.draft + jobs.dispatched)} açık sefer · ${number.format(jobs.draft)} taslak`} to="/seferler?status=DISPATCHED" />
           <Metric icon={CircleCheck} label="Dönemde teslim edilen" value={number.format(jobs.delivered_in_period)}
-            detail={data.months ? `Son ${data.months} ay` : undefined} to="/seferler?status=DELIVERED" tone="good" />
+            detail={data.months ? `Son ${data.months} ay` : undefined} to={"/seferler" + queryString({ status: "DELIVERED", delivered_from: data.date_from ?? "", delivered_to: data.date_to ?? "" })} tone="good" />
         </>}
         {billing && <Metric icon={FileCheck2} label="Faturaya hazır sefer" value={number.format(billing.ready_count)}
           detail={billing.ready_total != null ? `${moneyLabel(billing.ready_total)} · KDV hariç` : undefined}

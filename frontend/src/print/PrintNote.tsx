@@ -67,6 +67,7 @@ function PrintWorkspace({ note, token, canCancel }: { note: Schema["NoteDetail"]
     return { x: String(initial.x), y: String(initial.y) };
   });
   const [calibrationSaved, setCalibrationSaved] = useState("");
+  const [attemptCount, setAttemptCount] = useState<number>();
   const [prepared, setPrepared] = useState<Schema["PrintData"]>();
   const [outcome, setOutcome] = useState<"pending" | "confirmed" | "spoiled">();
   const [busy, setBusy] = useState(false);
@@ -113,6 +114,7 @@ function PrintWorkspace({ note, token, canCancel }: { note: Schema["NoteDetail"]
       }
       flushSync(() => {
         setPrepared(data);
+        setAttemptCount(data.print_count);
         setDialogOpen(true);
         setOutcome("pending");
       });
@@ -164,19 +166,44 @@ function PrintWorkspace({ note, token, canCancel }: { note: Schema["NoteDetail"]
     setPrinter(name);
   }
 
+  async function confirmPrint() {
+    if (inFlight.current || dialogOpen) return;
+    inFlight.current = true;
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      await api<Schema["NoteEventOut"]>(`/transport-notes/${note.id}/confirm-print`, {
+        method: "POST", token, body: { print_count: attemptCount ?? note.print_count } satisfies Schema["ConfirmPrintRequest"],
+      });
+      setOutcome("confirmed");
+    } catch (error) {
+      setProblem(error);
+      setOutcome(undefined);
+      setAttemptCount(undefined);
+    } finally {
+      await updateLists();
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
   const knownCount = Math.max(note.print_count, prepared?.print_count ?? 0);
+  const latestConfirmed = note.events.some(event =>
+    event.event_type === "PRINT_CONFIRMED" && event.detail === String(knownCount),
+  );
+  const outstanding = knownCount > 0 && !latestConfirmed;
   const actionsDisabled = busy || dialogOpen;
   return <div className="print-workspace">
     <section className="panel form-section print-controls">
       <h2>Yazdırmadan önce</h2>
       <p>Yazıcıya <strong>{note.document_number}</strong> numaralı formu yerleştirin.</p>
       <p className="muted">A4 dikey, %100 ölçek. Yazdırma penceresinde kenar boşluklarını ve üstbilgi/altbilgiyi kapatın.</p>
-      <p className="muted">Kaydedilen baskı isteği: {knownCount}</p>
+      <p className="muted">Baskı isteği: {knownCount} · {latestConfirmed ? "Son baskı onaylandı" : "Baskı onayı yok"}</p>
       <Problem error={problem} />
       {printWarning && <p className="problem" role="alert">{printWarning}</p>}
-      {outcome === "pending" ? <div className="print-outcome">
+      {(outcome === "pending" || (!outcome && outstanding)) ? <div className="print-outcome">
         <h2>Baskı sonucu</h2>
-        <button className="button primary" onClick={() => setOutcome("confirmed")} disabled={actionsDisabled}>Form doğru basıldı</button>
+        <button className="button primary" onClick={() => void confirmPrint()} disabled={actionsDisabled}>Form doğru basıldı</button>
         <button className="button" onClick={() => void print()} disabled={actionsDisabled}>Kâğıt boş kaldı, tekrar bas</button>
         <button className="button" onClick={() => setOutcome("spoiled")} disabled={actionsDisabled}>Form bozuldu</button>
       </div> : outcome === "spoiled" ? <div className="print-outcome">

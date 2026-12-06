@@ -1,12 +1,13 @@
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { api, ApiError, type Schema } from "./api/client";
 import { SessionProvider, useSession } from "./api/session";
 import { OfficeTopbar } from "./components/OfficeTopbar";
 import { Problem } from "./components/ui";
 import { Users } from "./admin/Users";
+import { TenantProfile } from "./admin/TenantProfile";
 import { Audit } from "./admin/Audit";
 import { consumeAccountLink, ForgotPassword, SetAccountPassword } from "./pages/AccountAccess";
 import { Login } from "./pages/Login";
@@ -56,8 +57,14 @@ function Office() {
   </>;
 }
 
+let initialAccountLink = consumeAccountLink();
+
 function App() {
-  const [accountLink, setAccountLink] = useState(consumeAccountLink);
+  const [accountLink, setAccountLink] = useState(() => {
+    const link = initialAccountLink;
+    initialAccountLink = undefined;
+    return link;
+  });
 
   useEffect(() => {
     function checkLink() {
@@ -68,14 +75,17 @@ function App() {
     return () => window.removeEventListener("hashchange", checkLink);
   }, []);
 
-  return <BrowserRouter>
-    {accountLink ? <SetAccountPassword key={accountLink.id} link={accountLink} onClose={() => setAccountLink(undefined)} /> :
-      <Routes>
+  return accountLink ? <SetAccountPassword key={accountLink.id} link={accountLink} onClose={() => setAccountLink(undefined)} /> : <Outlet />;
+}
+
+const router = createBrowserRouter(createRoutesFromElements(
+  <Route element={<App />}>
         <Route path="/giris" element={<Login />} />
         <Route path="/parolami-unuttum" element={<ForgotPassword />} />
         <Route element={<Office />}>
           <Route index element={<Dashboard />} />
           <Route path="kullanicilar" element={<Users />} />
+          <Route path="sirket-profili" element={<TenantProfile />} />
           <Route path="denetim" element={<Audit />} />
           <Route path="print/notes/:id" element={<PrintNote />} />
           <Route path="kartlar" element={<CardsLayout />}>
@@ -98,12 +108,11 @@ function App() {
           <Route path="irsaliyeler/:id" element={<NoteDetail />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>}
-  </BrowserRouter>;
-}
+  </Route>,
+));
 
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={cache}>
-    <SessionProvider><App /></SessionProvider>
+    <SessionProvider><RouterProvider router={router} /></SessionProvider>
   </QueryClientProvider>,
 );

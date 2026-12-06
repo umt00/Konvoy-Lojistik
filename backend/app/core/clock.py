@@ -33,6 +33,11 @@ def today_istanbul(now: datetime | None = None) -> date:
     return moment.astimezone(BUSINESS_TZ).date()
 
 
+def istanbul_day_start_utc(day: date) -> datetime:
+    """İstanbul yerel gününün başlangıcı (UTC, saat dilimsiz)."""
+    return datetime.combine(day, time.min, tzinfo=BUSINESS_TZ).astimezone(UTC).replace(tzinfo=None)
+
+
 def istanbul_day_end_utc(day: date) -> datetime:
     """`day` (İstanbul yerel günü) BİTTİĞİ anın UTC karşılığı (hariç sınır), saat dilimsiz.
 

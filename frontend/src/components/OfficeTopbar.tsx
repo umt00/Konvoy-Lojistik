@@ -31,6 +31,7 @@ function moduleGroups(role: Schema["Role"]): Group[] {
     { label: "Kayıtlar", modules: [
       { to: "/kartlar/firmalar", label: "Firmalar", description: "Müşteri, gönderen ve alıcı kartları", icon: Building2 },
       { to: "/kartlar/kocanlar", label: "Koçanlar", description: "Matbu seri ve numara aralıkları", icon: FileText },
+      { to: "/sirket-profili", label: "Şirket profili", description: "Firma bilgileri ve logo", icon: Building2, allowed: admin },
       { to: "/kullanicilar", label: "Kullanıcılar", description: "Davetler ve kullanıcı rolleri", icon: UsersRound, allowed: admin },
       { to: "/denetim", label: "Denetim kayıtları", description: "İşlem geçmişi", icon: History, allowed: admin },
     ] },

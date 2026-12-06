@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Save } from "lucide-react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, queryString, type Schema } from "../api/client";
 import { useOffice } from "../api/office";
+import { useUnsavedChanges } from "../components/useUnsavedChanges";
 import { Input, Problem, SelectField } from "../components/ui";
 
 const parties = ["customer_id", "shipper_id", "receiver_id"] as const;
@@ -83,9 +84,11 @@ function DraftEditor({ job, token, refresh }: { job?: Schema["JobOut"]; token: s
   const [dispatchDate, setDispatchDate] = useState("");
   const issueAttempt = useRef<{ signature: string; key: string }>();
   const defaults = Object.fromEntries(Object.keys(fields).map(field => [field, String(job?.[field as keyof Values] ?? "")])) as Values;
-  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<Values>({
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting, isDirty } } = useForm<Values>({
     resolver: zodResolver(draftSchema), defaultValues: defaults,
   });
+
+  const allowNavigation = useUnsavedChanges(isDirty || !!seriesId || !!dispatchDate);
 
   const cards = useQuery({
     queryKey: ["draft-cards"],
@@ -127,6 +130,7 @@ function DraftEditor({ job, token, refresh }: { job?: Schema["JobOut"]; token: s
     try {
       if (!job) {
         const { data } = await api<Schema["JobOut"]>("/transport-jobs", { method: "POST", token, body: Object.fromEntries(differences) });
+        allowNavigation();
         navigate(`/irsaliyeler/taslak/${data.id}`, { replace: true });
       } else {
         if (differences.length) {
@@ -149,8 +153,10 @@ function DraftEditor({ job, token, refresh }: { job?: Schema["JobOut"]; token: s
           const { data } = await api<Schema["NoteOut"]>(`/transport-jobs/${job.id}/issue-note`, {
             method: "POST", token, body, headers: { "Idempotency-Key": issueAttempt.current.key },
           });
+          allowNavigation();
           navigate(`/irsaliyeler/${data.id}`, { replace: true });
         } else {
+          allowNavigation();
           navigate("/irsaliyeler?view=drafts");
         }
       }

@@ -13,13 +13,25 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import and_, exists, select, true
+from sqlalchemy import and_, exists, func, or_, select, true
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.models.invoice_item import InvoiceItem
 from app.models.party import Party
 from app.models.transport_job import TransportJob
 from app.models.transport_note import TransportNote
 from app.repositories.base import TenantRepository
+
+
+def ready_pricing_condition() -> ColumnElement[bool]:
+    """BR-INV-01: pano ve havuzda aynı, NULL döndürmeyen hazır olma koşulu."""
+    job = TransportJob
+    quantity = func.coalesce(job.billable_quantity, job.actual_quantity, 0)
+    return and_(
+        job.customer_id.is_not(None),
+        job.unit_price.is_not(None),
+        or_(job.price_type == "PER_TRIP", and_(quantity > 0, job.unit.is_not(None))),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +52,7 @@ class ReadyItemsQuery(TenantRepository[TransportJob]):
         include_incomplete: bool,
         page: int,
         page_size: int,
+        only_incomplete: bool = False,
     ) -> tuple[list[ReadyItemRow], int]:
         """`delivered_before`: teslim zamanı bu UTC anından ÖNCE (hariç sınır)."""
         tenant = self._tenant_id
@@ -72,10 +85,11 @@ class ReadyItemsQuery(TenantRepository[TransportJob]):
                 ~already_invoiced,
             )
         )
-        if not include_incomplete:
-            stmt = stmt.where(
-                TransportJob.customer_id.is_not(None), TransportJob.unit_price.is_not(None)
-            )
+        complete = ready_pricing_condition()
+        if only_incomplete:
+            stmt = stmt.where(~complete)
+        elif not include_incomplete:
+            stmt = stmt.where(complete)
         if customer_id is not None:
             stmt = stmt.where(TransportJob.customer_id == customer_id)
         if delivered_before is not None:

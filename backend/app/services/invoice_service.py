@@ -186,6 +186,7 @@ class InvoiceService:
         include_incomplete: bool,
         page: int,
         page_size: int,
+        only_incomplete: bool = False,
     ) -> tuple[list[ReadyItem], int]:
         """`to_date`: İstanbul yerel günü; o gün DAHİL teslim edilenler."""
         require(ctx, Permission.INVOICE_READ)
@@ -195,6 +196,7 @@ class InvoiceService:
                 customer_id=customer_id,
                 delivered_before=delivered_before,
                 include_incomplete=include_incomplete,
+                only_incomplete=only_incomplete,
                 page=page,
                 page_size=page_size,
             )

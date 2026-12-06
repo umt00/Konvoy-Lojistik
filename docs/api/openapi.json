@@ -411,6 +411,22 @@
         "title": "Candidate",
         "type": "object"
       },
+      "ConfirmPrintRequest": {
+        "additionalProperties": false,
+        "description": "Operatörün onayladığı baskı isteğinin sayaç değeri.",
+        "properties": {
+          "print_count": {
+            "minimum": 1.0,
+            "title": "Print Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "print_count"
+        ],
+        "title": "ConfirmPrintRequest",
+        "type": "object"
+      },
       "DashboardSummary": {
         "properties": {
           "currency": {
@@ -1639,6 +1655,49 @@
           "success"
         ],
         "title": "Envelope[NoteDetail]",
+        "type": "object"
+      },
+      "Envelope_NoteEventOut_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoteEventOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Meta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "title": "Envelope[NoteEventOut]",
         "type": "object"
       },
       "Envelope_NoteOut_": {
@@ -9608,6 +9667,18 @@
             }
           },
           {
+            "description": "Yalnız eksik teslimler.",
+            "in": "query",
+            "name": "only_incomplete",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Yalnız eksik teslimler.",
+              "title": "Only Incomplete",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Sayfa numarası (1'den başlar, en çok 10000).",
             "in": "query",
             "name": "page",
@@ -11790,6 +11861,44 @@
             }
           },
           {
+            "description": "Teslim günü >= (İstanbul).",
+            "in": "query",
+            "name": "delivered_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Teslim günü >= (İstanbul).",
+              "title": "Delivered From"
+            }
+          },
+          {
+            "description": "Teslim günü <= (İstanbul).",
+            "in": "query",
+            "name": "delivered_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Teslim günü <= (İstanbul).",
+              "title": "Delivered To"
+            }
+          },
+          {
             "description": "Aranacak metin.",
             "in": "query",
             "name": "q",
@@ -12764,6 +12873,25 @@
             }
           },
           {
+            "description": "Bağlı sefer numarası.",
+            "in": "query",
+            "name": "job_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bağlı sefer numarası.",
+              "title": "Job Id"
+            }
+          },
+          {
             "description": "Sayfa numarası (1'den başlar, en çok 10000).",
             "in": "query",
             "name": "page",
@@ -13025,6 +13153,103 @@
           }
         ],
         "summary": "İrsaliyeyi iptal et",
+        "tags": [
+          "İrsaliyeler"
+        ]
+      }
+    },
+    "/api/v1/transport-notes/{note_id}/confirm-print": {
+      "post": {
+        "operationId": "confirm_print_api_v1_transport_notes__note_id__confirm_print_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "title": "Note Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPrintRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NoteEventOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NoneType_"
+                }
+              }
+            },
+            "description": "Giriş gerekli."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NoneType_"
+                }
+              }
+            },
+            "description": "Bu işlem için izin yok."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NoneType_"
+                }
+              }
+            },
+            "description": "Kayıt yok (ya da başka şirkete ait)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NoneType_"
+                }
+              }
+            },
+            "description": "Bu durumda yapılamaz."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NoneType_"
+                }
+              }
+            },
+            "description": "İstek geçersiz."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Fiziksel baskıyı onayla",
         "tags": [
           "İrsaliyeler"
         ]

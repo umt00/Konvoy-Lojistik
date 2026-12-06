@@ -20,7 +20,7 @@ const actions: Record<string, string> = {
   SERIES_CREATED: "Koçan tanımlandı", SERIES_DEACTIVATED: "Koçan pasifleştirildi",
   JOB_CREATED: "Sefer açıldı", JOB_UPDATED: "Sefer güncellendi", JOB_DUPLICATED: "Sefer çoğaltıldı", JOB_PRICING_UPDATED: "Sefer fiyatı güncellendi",
   JOB_DELIVERED: "Sefer teslim edildi", JOB_CANCELLED: "Sefer iptal edildi",
-  NOTE_ISSUED: "İrsaliye düzenlendi", NOTE_PRINTED: "İrsaliye baskı isteği", NOTE_CANCELLED: "İrsaliye iptal edildi",
+  NOTE_ISSUED: "İrsaliye düzenlendi", NOTE_PRINTED: "İrsaliye baskı isteği", NOTE_PRINT_CONFIRMED: "Fiziksel baskı onaylandı", NOTE_CANCELLED: "İrsaliye iptal edildi",
   INVOICE_CREATED: "Fatura taslağı oluşturuldu", INVOICE_ISSUED: "Fatura düzenlendi", INVOICE_CANCELLED: "Fatura iptal edildi",
   INVOICE_EXTERNAL_NUMBER_SET: "Resmî fatura numarası kaydedildi", LEDGER_PAYMENT_RECORDED: "Tahsilat kaydedildi",
   LEDGER_ENTRY_REVERSED: "Cari ters kayıt oluşturuldu", LEDGER_OPENING_RECORDED: "Cari açılış bakiyesi kaydedildi",

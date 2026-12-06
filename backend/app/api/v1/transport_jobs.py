@@ -22,6 +22,7 @@ from app.api.deps import (
     TransportWriteContext,
 )
 from app.api.v1._common import READ_ERRORS, WRITE_ERRORS, Page, PageSize, SearchText, paged
+from app.core.clock import istanbul_day_end_utc, istanbul_day_start_utc
 from app.core.envelope import Envelope, ok
 from app.core.middleware import request_id_of
 from app.repositories.transport_job_repository import JobFilter
@@ -50,6 +51,8 @@ def list_jobs(
     customer_id: Annotated[int | None, Query(ge=1)] = None,
     from_date: Annotated[date | None, Query(alias="from", description="Planlanan tarih >=")] = None,
     to_date: Annotated[date | None, Query(alias="to", description="Planlanan tarih <=")] = None,
+    delivered_from: Annotated[date | None, Query(description="Teslim günü >= (İstanbul).")] = None,
+    delivered_to: Annotated[date | None, Query(description="Teslim günü <= (İstanbul).")] = None,
     q: SearchText = None,
     page: Page = 1,
     page_size: PageSize = 50,
@@ -61,6 +64,14 @@ def list_jobs(
         customer_id=customer_id,
         planned_from=from_date,
         planned_to=to_date,
+        delivered_from=(
+            istanbul_day_start_utc(delivered_from)
+            if delivered_from and delivered_from > date.min
+            else None
+        ),
+        delivered_before=(
+            istanbul_day_end_utc(delivered_to) if delivered_to and delivered_to < date.max else None
+        ),
         q=q,
     )
     items, total = service.search(ctx, criteria, page=page, page_size=page_size)

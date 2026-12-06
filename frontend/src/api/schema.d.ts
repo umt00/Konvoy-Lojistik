@@ -1025,6 +1025,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transport-notes/{note_id}/confirm-print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fiziksel baskıyı onayla */
+        post: operations["confirm_print_api_v1_transport_notes__note_id__confirm_print_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transport-notes/{note_id}/print": {
         parameters: {
             query?: never;
@@ -1406,6 +1423,14 @@ export interface components {
              */
             score: number;
         };
+        /**
+         * ConfirmPrintRequest
+         * @description Operatörün onayladığı baskı isteğinin sayaç değeri.
+         */
+        ConfirmPrintRequest: {
+            /** Print Count */
+            print_count: number;
+        };
         /** DashboardSummary */
         DashboardSummary: {
             /**
@@ -1716,6 +1741,14 @@ export interface components {
         /** Envelope[NoteDetail] */
         Envelope_NoteDetail_: {
             data?: components["schemas"]["NoteDetail"] | null;
+            error?: components["schemas"]["ErrorBody"] | null;
+            meta?: components["schemas"]["Meta"] | null;
+            /** Success */
+            success: boolean;
+        };
+        /** Envelope[NoteEventOut] */
+        Envelope_NoteEventOut_: {
+            data?: components["schemas"]["NoteEventOut"] | null;
             error?: components["schemas"]["ErrorBody"] | null;
             meta?: components["schemas"]["Meta"] | null;
             /** Success */
@@ -4855,6 +4888,8 @@ export interface operations {
                 to?: string | null;
                 /** @description Müşterisi/fiyatı eksik teslimleri de getir (`ready=false`). */
                 include_incomplete?: boolean;
+                /** @description Yalnız eksik teslimler. */
+                only_incomplete?: boolean;
                 /** @description Sayfa numarası (1'den başlar, en çok 10000). */
                 page?: number;
                 /** @description Sayfa başına kayıt (en çok 100). */
@@ -6318,6 +6353,10 @@ export interface operations {
                 from?: string | null;
                 /** @description Planlanan tarih <= */
                 to?: string | null;
+                /** @description Teslim günü >= (İstanbul). */
+                delivered_from?: string | null;
+                /** @description Teslim günü <= (İstanbul). */
+                delivered_to?: string | null;
                 /** @description Aranacak metin. */
                 q?: string | null;
                 /** @description Sayfa numarası (1'den başlar, en çok 10000). */
@@ -6948,6 +6987,8 @@ export interface operations {
                 to?: string | null;
                 /** @description Aranacak metin. */
                 q?: string | null;
+                /** @description Bağlı sefer numarası. */
+                job_id?: number | null;
                 /** @description Sayfa numarası (1'den başlar, en çok 10000). */
                 page?: number;
                 /** @description Sayfa başına kayıt (en çok 100). */
@@ -7086,6 +7127,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_NoteOut_"];
+                };
+            };
+            /** @description Giriş gerekli. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_NoneType_"];
+                };
+            };
+            /** @description Bu işlem için izin yok. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_NoneType_"];
+                };
+            };
+            /** @description Kayıt yok (ya da başka şirkete ait). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_NoneType_"];
+                };
+            };
+            /** @description Bu durumda yapılamaz. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_NoneType_"];
+                };
+            };
+            /** @description İstek geçersiz. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_NoneType_"];
+                };
+            };
+        };
+    };
+    confirm_print_api_v1_transport_notes__note_id__confirm_print_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPrintRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_NoteEventOut_"];
                 };
             };
             /** @description Giriş gerekli. */

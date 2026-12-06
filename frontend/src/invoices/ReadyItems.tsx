@@ -26,7 +26,7 @@ export function ReadyItems() {
     queryKey: ["invoice-ready", to, incomplete, page],
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => api<ReadyItem[]>("/invoices/ready-items" + queryString({
-      to, include_incomplete: String(incomplete), page, page_size: pageSize,
+      to, only_incomplete: String(incomplete), page, page_size: pageSize,
     }), { token, signal }),
   });
 
@@ -37,7 +37,7 @@ export function ReadyItems() {
       setParams(queryString({ to: String(form.get("to") ?? ""), incomplete: form.has("incomplete") ? "true" : "" }));
     }}>
       <Input label="Teslim tarihi (son gün)" name="to" type="date" defaultValue={to} />
-      <label className="checkbox-label"><input name="incomplete" type="checkbox" defaultChecked={incomplete} /> Eksik bilgili seferleri göster</label>
+      <label className="checkbox-label"><input name="incomplete" type="checkbox" defaultChecked={incomplete} /> Yalnız eksik bilgili seferler</label>
       <button className="button">Filtrele</button>
     </form>
     <Problem error={query.error} retry={() => void query.refetch()} />
@@ -59,6 +59,11 @@ function ReadyTable({ rows, token, editable, loadingPage }: { rows: ReadyItem[];
   const customer = selected[0]?.customer_id;
   const selection = selected.map(item => rows.find(row => row.note_id === item.note_id) ?? item)
     .filter(row => row.ready && row.customer_id === customer);
+  const subtotal = selection.reduce((sum, row) => {
+    const [whole, fraction = ""] = (row.preview_total ?? "0").split(".");
+    return sum + BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  }, 0n);
+  const subtotalLabel = moneyLabel(`${subtotal / 100n}.${(subtotal % 100n).toString().padStart(2, "0")}`);
   const pricingRow = rows.find(row => row.note_id === pricingId);
   const draft = useMutation({
     mutationFn: (body: Schema["InvoiceCreate"]) => api<Schema["InvoiceDetail"]>("/invoices", { method: "POST", body, token }),
@@ -89,8 +94,15 @@ function ReadyTable({ rows, token, editable, loadingPage }: { rows: ReadyItem[];
   }
 
   return <>
+    {editable && (rows.length > 0 || selected.length > 0) && <div className="billing-selection">
+      <span>{selection.length ? `${selection.length} irsaliye seçildi · ${selection[0].customer_name ?? "Müşteri"} · ${subtotalLabel} KDV hariç` : "Taslak için aynı müşteriye ait irsaliyeleri seçin."}</span>
+      {!!selected.length && <button className="text-button" type="button" disabled={draft.isPending}
+        onClick={() => { setSelected([]); setComposing(false); draft.reset(); }}>Seçimi kaldır</button>}
+      <button className="button primary" type="button" disabled={!selection.length || composing || draft.isPending || loadingPage}
+        onClick={() => { setPricingId(undefined); setComposing(true); }}>Fatura taslağı <ArrowRight size={16} /></button>
+    </div>}
     <div className="table-scroll" role="region" tabIndex={0} aria-label="Faturaya hazır seferler tablosu">
-      <table>
+      <table className={`ready-table ${editable ? "ready-editable" : ""}`}>
         <thead><tr>{editable && <th>Seç</th>}<th>İrsaliye</th><th>Müşteri</th><th>Teslim tarihi</th>
           <th>Plaka / sefer</th><th>KDV hariç tutar</th><th>Durum</th>{editable && <th>İşlem</th>}</tr></thead>
         <tbody>{rows.map(row => <tr key={row.note_id}>
@@ -104,13 +116,17 @@ function ReadyTable({ rows, token, editable, loadingPage }: { rows: ReadyItem[];
                 items.filter(item => item.note_id !== row.note_id));
               draft.reset();
             }} /></td>}
-          <td><Link to={`/irsaliyeler/${row.note_id}`}>{row.document_number}</Link><small>{row.cargo_description}</small></td>
-          <td>{row.customer_name ?? "—"}</td><td>{deliveryDay.format(new Date(row.delivered_at + "Z"))}</td>
-          <td>{row.vehicle_plate}<small><Link to={`/seferler/${row.job_id}`}>{row.job_number}</Link></small></td>
-          <td>{row.preview_total === null ? "—" : moneyLabel(row.preview_total)}</td>
-          <td>{row.ready ? <span className="status issued">Hazır</span> :
+          <td className="ready-document"><Link to={`/irsaliyeler/${row.note_id}`}>{row.document_number}</Link><small>{row.cargo_description}</small>
+            <details className="ready-mobile-details"><summary>Sefer bilgileri</summary>
+              <small>{row.job_number} · {row.vehicle_plate}</small>
+              <small>Teslim {deliveryDay.format(new Date(row.delivered_at + "Z"))}</small>
+            </details></td>
+          <td className="ready-customer">{row.customer_name ?? "—"}</td><td className="ready-delivery">{deliveryDay.format(new Date(row.delivered_at + "Z"))}</td>
+          <td className="ready-vehicle">{row.vehicle_plate}<small><Link to={`/seferler/${row.job_id}`}>{row.job_number}</Link></small></td>
+          <td className="ready-amount">{row.preview_total === null ? "—" : moneyLabel(row.preview_total)}</td>
+          <td className="ready-status">{row.ready ? <span className="status issued">Hazır</span> :
             <span className="status pending-info">Eksik · {row.missing_fields.map(field => missingLabels[field] ?? "Kayıt bilgisi").join(", ")}</span>}</td>
-          {editable && <td><button className="text-button" type="button" disabled={draft.isPending || loadingPage} onClick={() => {
+          {editable && <td className="ready-action"><button className="text-button" type="button" disabled={draft.isPending || loadingPage} onClick={() => {
             setPricingId(row.note_id);
             setComposing(false);
           }}>Fiyatlandır</button></td>}
@@ -118,13 +134,6 @@ function ReadyTable({ rows, token, editable, loadingPage }: { rows: ReadyItem[];
       </table>
     </div>
     {!rows.length && <p className="empty"><FileCheck2 size={20} />Bu görünümde sefer bulunamadı.</p>}
-    {editable && (rows.length > 0 || selected.length > 0) && <div className="billing-selection">
-      <span>{selection.length ? `${selection.length} irsaliye seçildi · ${selection[0].customer_name ?? "Müşteri"}` : "Taslak için aynı müşteriye ait irsaliyeleri seçin."}</span>
-      {!!selected.length && <button className="text-button" type="button" disabled={draft.isPending}
-        onClick={() => { setSelected([]); setComposing(false); draft.reset(); }}>Seçimi kaldır</button>}
-      <button className="button primary" type="button" disabled={!selection.length || composing || draft.isPending || loadingPage}
-        onClick={() => { setPricingId(undefined); setComposing(true); }}>Fatura taslağı <ArrowRight size={16} /></button>
-    </div>}
     <Problem error={draft.error} />
     {editable && pricingRow && <PricingForm key={pricingRow.note_id} initialRow={pricingRow} token={token} onClose={() => setPricingId(undefined)} />}
     {editable && composing && !!selection.length && <form className="billing-inline-form" onSubmit={createDraft}>

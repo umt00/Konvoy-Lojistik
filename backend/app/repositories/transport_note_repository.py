@@ -29,6 +29,7 @@ class NoteFilter:
     issued_from: date | None = None
     issued_to: date | None = None
     q: str | None = None
+    job_id: int | None = None
 
 
 class TransportNoteRepository(TenantRepository[TransportNote]):
@@ -79,6 +80,8 @@ class TransportNoteRepository(TenantRepository[TransportNote]):
             stmt = stmt.where(TransportNote.issue_date >= criteria.issued_from)
         if criteria.issued_to is not None:
             stmt = stmt.where(TransportNote.issue_date <= criteria.issued_to)
+        if criteria.job_id is not None:
+            stmt = stmt.where(TransportNote.job_id == criteria.job_id)
         if criteria.q:
             pattern = like_contains(criteria.q)
             conditions = [
@@ -127,6 +130,14 @@ class NoteEventRepository(TenantRepository[TransportNoteEvent]):
         self._session.add(event)
         self._session.flush()
         return event
+
+    def print_confirmation(self, note_id: int, print_count: int) -> TransportNoteEvent | None:
+        stmt = self._select().where(
+            TransportNoteEvent.note_id == note_id,
+            TransportNoteEvent.event_type == "PRINT_CONFIRMED",
+            TransportNoteEvent.detail == str(print_count),
+        )
+        return self._session.execute(stmt).scalar_one_or_none()
 
     def for_note(self, note_id: int) -> list[TransportNoteEvent]:
         stmt = self._select().where(TransportNoteEvent.note_id == note_id)

@@ -5,6 +5,7 @@ import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-r
 import { api, ApiError, queryString, type Schema } from "../api/client";
 import { canReadExpenses, useOffice } from "../api/office";
 import { ExpenseReference } from "../components/ExpenseReference";
+import { useUnsavedChanges } from "../components/useUnsavedChanges";
 import { Pagination } from "../components/Pagination";
 import { dateLabel, Input, moneyLabel, Problem, SelectField, todayInIstanbul } from "../components/ui";
 
@@ -104,6 +105,8 @@ export function ExpenseForm() {
   const [amountError, setAmountError] = useState("");
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
+  const [dirty, setDirty] = useState(false);
+  const allowNavigation = useUnsavedChanges(dirty);
   const navigate = useNavigate();
   const cache = useQueryClient();
   const today = todayInIstanbul();
@@ -134,6 +137,7 @@ export function ExpenseForm() {
       cache.setQueryData(["expense", String(data.id)], data);
       void cache.invalidateQueries({ queryKey: ["expenses"] });
       void cache.invalidateQueries({ queryKey: ["dashboard"] });
+      allowNavigation();
       navigate(`/giderler/${data.id}`, { replace: true });
     } catch (error) {
       if (error instanceof ApiError && error.details.some(detail => detail.field === "amount")) setAmountError(error.message);
@@ -147,7 +151,7 @@ export function ExpenseForm() {
   return <>
     <Link className="back-link" to="/giderler"><ArrowLeft size={16} /> Araç giderleri</Link>
     <div className="page-heading"><h1>Yeni gider</h1></div>
-    <form className="editor expense-editor" onSubmit={submit}>
+    <form className="editor expense-editor" onSubmit={submit} onChange={() => setDirty(true)}>
       <Problem error={problem} />
       <fieldset className="panel form-section" disabled={saving}>
         <h2>Araç ve sefer</h2>

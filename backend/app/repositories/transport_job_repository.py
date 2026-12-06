@@ -8,7 +8,7 @@ Bu, salt-okunur bir projeksiyondur; JOIN'ler `(tenant_id, id)` çiftiyle yapıl�
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import Select, and_, or_, select
@@ -41,6 +41,8 @@ class JobFilter:
     planned_from: date | None = None
     planned_to: date | None = None
     q: str | None = None
+    delivered_from: datetime | None = None
+    delivered_before: datetime | None = None
 
 
 class TransportJobRepository(TenantRepository[TransportJob]):
@@ -110,6 +112,10 @@ class TransportJobRepository(TenantRepository[TransportJob]):
             stmt = stmt.where(TransportJob.planned_date >= criteria.planned_from)
         if criteria.planned_to is not None:
             stmt = stmt.where(TransportJob.planned_date <= criteria.planned_to)
+        if criteria.delivered_from is not None:
+            stmt = stmt.where(TransportJob.delivered_at >= criteria.delivered_from)
+        if criteria.delivered_before is not None:
+            stmt = stmt.where(TransportJob.delivered_at < criteria.delivered_before)
         if criteria.q:
             pattern = like_contains(criteria.q)
             stmt = stmt.where(
