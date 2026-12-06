@@ -57,6 +57,7 @@ bağlanırken zaman aşımına düşüyor (`HYT00 Login timeout expired`). Ekipl
 | `dosya uygulandıktan sonra değişmiş` | Uygulanmış bir migration'ı düzenlemişsin. Geri al, yeni numaralı dosya ekle. `--status` hangisi olduğunu gösterir. |
 | `SSL Provider ... certificate verify failed` | Yerel Docker sunucusu self-signed sertifika kullanır. `.env` içine `MSSQL_TRUST_SERVER_CERT=yes` ekle (yalnız yerelde). |
 | Konteyner `unhealthy` / çöküyor | Rosetta kapalı olabilir; Docker Desktop ayarını aç, `docker compose up -d db`'yi tekrarla. |
+| Tam test koşusunda arada `Cannot open database`, `08S01` hataları; konteyner yeniden başlamış | Apple Silicon'da SQL Server Rosetta ile x86 taklidinde çalışır ve uzun, yoğun yükte ara sıra çöker (`docker events`: `die exit=139`, SIGSEGV; günlükte iz yok). Kod hatası değildir, x86 sunucuda olmaz. `restart: unless-stopped` konteyneri ~10 sn'de geri getirir; o andaki testleri `pytest --lf` ile yeniden çalıştır. |
 | Veritabanını sıfırdan kurmak (yalnız kendi makinen!) | `docker compose down -v` (veriyi siler), sonra yukarıdaki adımlar. |
 
 ## ERD (tablo ilişki şeması)
