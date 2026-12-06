@@ -34,7 +34,7 @@
 |---|---|---|
 | Belgeler, cari, fatura | Silinmez (yasal saklama: VUK 5 yıl + TTK 10 yıl) | Aynı |
 | Denetim kaydı | Silinmez (append-only) | Süre belirlenmeli (ör. 2 yıl), arşivleme betiği |
-| Kullanılmış/süresi dolmuş giriş kodu ve bağlantı anahtarları | **Silinmiyor** | Süresi dolandan 30 gün sonra silen periyodik iş |
+| Kullanılmış/süresi dolmuş giriş kodu ve bağlantı anahtarları | **30 gün sonra silinir** (`scripts/purge_expired_tokens.py`, sunucuda günlük; `deploy/README.md` §4). Kabul edilmemiş davet, kullanıcının durumunu belirlediği için kalır | Aynı (sunucu kurulumunda zamanlanacak) |
 | Hatalı giriş sayaçları | Süresi dolan otomatik temizlenir | Aynı |
 | Pasif kullanıcı / şoför | Silinmez (belgelerde adı geçer) | Belgeye bağlı olmayan alanların anonimleştirilmesi değerlendirilmeli |
 
@@ -42,6 +42,6 @@
 
 1. Gmail (yurt dışı aktarım) mı, yurt içi/AB e-posta hizmeti mi? Gmail kalırsa aydınlatma metninde ve açık rıza/aktarım dayanağında belirtilmeli.
 2. Yapay zekâ özelliği açılacak mı? Açılacaksa aynı aktarım değerlendirmesi.
-3. Saklama süreleri (bölüm 3) ve kullanılmış kod/anahtarları temizleyen iş.
+3. Saklama süreleri (bölüm 3). Kod/anahtar temizliği yazıldı; sunucuda zamanlanması adım I'da.
 4. Çalışanlar ve şoförler için aydınlatma metni; VERBİS kaydı gerekip gerekmediği.
 5. Yedeklerin saklandığı yer ve şifrelenmesi (adım I).

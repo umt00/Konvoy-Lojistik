@@ -99,6 +99,10 @@ deploy/restore.sh deploy/backups/ftl-TARİH.bak     # MEVCUT VERİNİN ÜZERİNE
 * `restore.sh` güvenlidir: yedeği **önce doğrular** (bozuksa hiçbir şeye dokunmaz); hata olsa da veritabanını çok
   kullanıcılı kipe geri alır ve API'yi yeniden başlatır.
 * Günlük otomatik yedek (macOS/Linux `crontab -e`, her gece 03:30): `30 3 * * * cd /yol/Konvoy && deploy/backup.sh >> deploy/backups/cron.log 2>&1`
+* Günlük temizlik (KVKK saklama süresi; her gece 04:00): 30 günden eski, işi bitmiş giriş kodlarını ve
+  davet/sıfırlama bağlantılarını siler (kabul edilmemiş davetlere dokunmaz):
+  `0 4 * * * cd /yol/Konvoy && deploy/dc.sh run --rm --no-deps api python scripts/purge_expired_tokens.py --yes >> deploy/backups/cron.log 2>&1`
+  Önce ne gideceğini görmek için: `... scripts/purge_expired_tokens.py --dry-run`.
 
 ## 5. Kiralık sunucuya (VPS) taşıma: 6 adım
 
