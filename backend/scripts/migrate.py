@@ -22,7 +22,7 @@ Bağlantı ayarları (öncelik sırası: ortam değişkeni > repo kökündeki .e
                               aşağıdaki MSSQL_* değişkenleri host/port/kullanıcı için okunmaz.
                               Örnek: mssql+pyodbc://kullanici:sifre@sunucu:1433/ftl?driver=...
     MSSQL_SA_PASSWORD         DATABASE_URL yoksa zorunlu: sunucu şifresi
-    MSSQL_HOST                varsayılan: localhost
+    MSSQL_HOST                varsayılan: 127.0.0.1
     MSSQL_PORT                varsayılan: 1433
     MSSQL_DB                  varsayılan: ftl
     MSSQL_USER                varsayılan: sa
@@ -179,7 +179,7 @@ def settings_from_parts(env: Mapping[str, str]) -> Settings:
             "Ne DATABASE_URL ne de MSSQL_SA_PASSWORD tanımlı (ortam değişkeni veya .env)."
         )
     return Settings(
-        host=env.get("MSSQL_HOST", "localhost"),
+        host=env.get("MSSQL_HOST", "127.0.0.1"),
         port=env.get("MSSQL_PORT", "1433"),
         database=env.get("MSSQL_DB", "ftl"),
         user=env.get("MSSQL_USER", "sa"),
