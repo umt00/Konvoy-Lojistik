@@ -1,0 +1,75 @@
+import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from "react-router-dom";
+import { FileText, Gauge, LogOut } from "lucide-react";
+import { useState } from "react";
+import { api, ApiError, type Schema } from "./api/client";
+import { SessionProvider, useSession } from "./api/session";
+import { Problem } from "./components/ui";
+import { Login } from "./pages/Login";
+import { Dashboard } from "./pages/Dashboard";
+import { NoteDetail, Notes } from "./pages/Notes";
+import { JobForm } from "./pages/JobForm";
+import "./styles.css";
+
+const cache = new QueryClient({
+  defaultOptions: { queries: { retry: (count, error) => count < 1 && (!(error instanceof ApiError) || error.status >= 500) } },
+});
+
+function Office() {
+  const { session, signOut } = useSession();
+  const [logoutError, setLogoutError] = useState<unknown>();
+  const [leaving, setLeaving] = useState(false);
+  const token = session?.access_token;
+  const account = useQuery({
+    queryKey: ["me"],
+    enabled: !!token,
+    queryFn: ({ signal }) => api<Schema["UserOut"]>("/auth/me", { token, signal }).then(r => r.data),
+  });
+
+  if (!token) return <Navigate to="/giris" replace />;
+
+  return <>
+    <header className="topbar">
+      <NavLink to="/" className="wordmark" aria-label="Konvoy panosu">KONVOY</NavLink>
+      <nav aria-label="Ana menü">
+        <NavLink to="/" end><Gauge size={16} /> Pano</NavLink>
+        <NavLink to="/irsaliyeler"><FileText size={16} /> İrsaliyeler</NavLink>
+      </nav>
+      <div className="profile">
+        {account.data && <span>{account.data.full_name}</span>}
+        <button className="icon-button" title="Tüm cihazlardan çıkış yap" aria-label="Tüm cihazlardan çıkış yap" disabled={leaving} onClick={async () => {
+          setLeaving(true);
+          setLogoutError(undefined);
+          try { await signOut(); } catch (error) { setLogoutError(error); } finally { setLeaving(false); }
+        }}><LogOut size={17} /></button>
+      </div>
+    </header>
+    <main className="workspace">
+      <Problem error={logoutError} />
+      {account.isPending && <p role="status">Oturum doğrulanıyor…</p>}
+      <Problem error={account.error} retry={() => void account.refetch()} />
+      {account.data && <Outlet context={{ token, user: account.data }} />}
+    </main>
+  </>;
+}
+
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={cache}>
+    <SessionProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/giris" element={<Login />} />
+          <Route element={<Office />}>
+            <Route index element={<Dashboard />} />
+            <Route path="irsaliyeler" element={<Notes />} />
+            <Route path="irsaliyeler/yeni" element={<JobForm />} />
+            <Route path="irsaliyeler/taslak/:id" element={<JobForm />} />
+            <Route path="irsaliyeler/:id" element={<NoteDetail />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </SessionProvider>
+  </QueryClientProvider>,
+);
