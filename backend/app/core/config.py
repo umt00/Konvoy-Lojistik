@@ -11,11 +11,14 @@ bulunmaz; değerler ortam değişkeniyle (ya da secret yöneticisiyle) verilir.
 from __future__ import annotations
 
 from functools import lru_cache
+from ipaddress import IPv4Network, IPv6Network, ip_network
 from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.logo import MAX_LOGO_BYTES
 
 # backend/app/core/config.py -> repo kökü üç seviye yukarıdadır.
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
@@ -24,6 +27,38 @@ ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 MIN_JWT_SECRET_LENGTH = 32
 # .env.example içindeki yer tutucu. Gerçek anahtar yerine yanlışlıkla bu kalmasın diye reddedilir.
 PLACEHOLDER_PREFIX = "change-me"
+# Erişim token'ı ömrü sınırları (dakika). Üst sınır yönerge SES-01 (15-120 dk); alt sınır 1,
+# testlerin süre dolumunu kısa sürede sınayabilmesi için.
+MIN_JWT_EXPIRE_MINUTES = 1
+MAX_JWT_EXPIRE_MINUTES = 120
+# Bir girişin yenilemeyle uzatılabileceği en uzun süre (saat).
+MAX_SESSION_HOURS = 24
+# İstek gövdesi üst sınırının ayarlanabileceği aralık (bayt). Alt sınır logo yüklemesi sığsın diye.
+MAX_REQUEST_BODY_CEILING = 10 * 1024 * 1024
+# Veritabanı zaman aşımlarının üst sınırı (saniye).
+MAX_DB_TIMEOUT_SECONDS = 300
+# TRUSTED_PROXIES için "ters vekil yok, doğrudan bağlanan adres istemcidir" anlamındaki açık değer.
+NO_PROXY = "none"
+
+IPNetwork = IPv4Network | IPv6Network
+
+
+def _parse_networks(value: str) -> tuple[IPNetwork, ...]:
+    """`10.0.0.5, 10.1.0.0/24` -> ağ listesi. Herkese güvenen (/0) ya da belirsiz değer hatadır."""
+    networks: list[IPNetwork] = []
+    for item in (part.strip() for part in value.split(",")):
+        if not item:
+            continue
+        try:
+            # strict: "10.0.0.5/24" gibi belirsiz yazım (adres mi ağ mı?) reddedilir.
+            network = ip_network(item, strict=True)
+        except ValueError:
+            message = f"TRUSTED_PROXIES geçersiz öğe: {item!r} (IP ya da ağ olmalı)."
+            raise ValueError(message) from None
+        if network.prefixlen == 0:
+            raise ValueError("TRUSTED_PROXIES herkese güvenemez (0.0.0.0/0, ::/0).")
+        networks.append(network)
+    return tuple(networks)
 
 
 class Settings(BaseSettings):
@@ -38,17 +73,28 @@ class Settings(BaseSettings):
     )
 
     # local = geliştirici makinesi, test = otomatik testler, prod = canlı.
-    # prod'da /docs (Swagger) kapatılır.
-    app_env: Literal["local", "test", "prod"] = "local"
+    # prod'da /docs (Swagger) kapatılır, MFA/HTTPS/vekil ayarı zorunlu olur.
+    # VARSAYILANI YOK (yönerge CFG-01): değişken unutulursa sunucu sessizce geliştirme modunda
+    # açılmasın, hiç açılmasın.
+    app_env: Literal["local", "test", "prod"]
 
     # mssql+pyodbc://kullanici:sifre@sunucu:1433/ftl?driver=ODBC+Driver+18+for+SQL+Server
     database_url: SecretStr
+    # Veritabanı zaman aşımları (saniye, yönerge DB-04). Takılan bir sorgu ya da ulaşılamayan sunucu
+    # iş parçacıklarını sonsuza kadar tutmasın: süre dolunca istek hata alır, havuz serbest kalır.
+    db_connect_timeout_seconds: int = 10  # bağlantı kurma (giriş) süresi
+    db_query_timeout_seconds: int = 30  # tek SQL komutunun en uzun süresi (kilit beklemesi dahil)
+    db_pool_timeout_seconds: int = 10  # havuz doluyken boş bağlantı bekleme süresi
 
     # Token imzalama anahtarı. Sızarsa herkes geçerli token üretebilir; bu yüzden SecretStr
     # (repr/log'da "**********" görünür) ve asla log'a, hataya, yanıta yazılmaz.
     jwt_secret: SecretStr
-    # Token ömrü (dakika). Rapor ADR-09: 8 saat = bir iş günü.
-    jwt_expire_minutes: int = 480
+    # Erişim token'ı ömrü (dakika). Yönerge SES-01: en çok 120. Ekran açıkken token
+    # `POST /auth/refresh` ile sessizce yenilenir; kullanıcı gün içinde yeniden kod girmez.
+    jwt_expire_minutes: int = 120
+    # Bir girişin (parola + kod) en uzun ömrü (saat). Yenileme bu sınırı AŞAMAZ: süre dolunca
+    # yeniden giriş gerekir. 10 saat = bir iş günü + pay.
+    session_max_hours: int = 10
 
     # Virgülle ayrılmış izinli tarayıcı kökenleri (frontend adresi). Boşsa CORS kapalıdır.
     cors_origins: str = ""
@@ -83,6 +129,15 @@ class Settings(BaseSettings):
     login_ip_max_failures: int = 30
     login_window_minutes: int = 15
     login_lock_minutes: int = 15
+    # Güvenilir ters vekiller (DOS-03): virgülle ayrılmış IP ya da ağ (ör. "172.29.53.10" veya
+    # "10.0.0.0/24"). YALNIZCA bu adreslerden gelen isteklerde `X-Forwarded-For` okunur ve gerçek
+    # istemci IP'si oradan alınır (deneme sınırı ve denetim kaydı bunu kullanır). Boş ya da "none":
+    # başlık hiç okunmaz, doğrudan bağlanan adres istemcidir. "*" ve 0.0.0.0/0 kabul EDİLMEZ (herkes
+    # sahte IP yazabilirdi). Prod'da boş bırakılamaz: vekil yoksa bilinçli olarak "none" yazılır.
+    trusted_proxies: str = ""
+    # Bir isteğin gövdesi en çok bu kadar olabilir (bayt); aşan istek 413 alır ve gövdesi okunmaz.
+    # En büyük meşru istek logo yüklemesidir (512 KB). Caddy de aynı sınırı uygular (Caddyfile).
+    max_request_body_bytes: int = 1024 * 1024
 
     # --- E-posta (SMTP). Gmail: smtp.gmail.com, 587, starttls, uygulama şifresi ---
     smtp_host: str = ""
@@ -97,6 +152,11 @@ class Settings(BaseSettings):
     mail_reply_to: str = ""
     # E-posta başlığındaki marka logosu (https adresi). Boşsa metin başlığı görünür.
     mail_logo_url: str = ""
+
+    # --- Log (OBS-01) ---
+    # json: her satır tek satırlık JSON (log toplayıcı için). text: geliştirici için düz metin.
+    # Boşsa ortama göre seçilir: prod'da json, diğerlerinde text.
+    log_format: Literal["text", "json"] | None = None
 
     # --- Yapay zekâ: "Metinden Doldur" (P6) ---
     # ANA DÜĞME. Kapalıyken (`AI_ENABLED=false`) özellik TAMAMEN yok sayılır: ne yapay zekâ ne de
@@ -125,8 +185,40 @@ class Settings(BaseSettings):
     @field_validator("jwt_expire_minutes")
     @classmethod
     def expire_minutes_must_be_positive(cls, value: int) -> int:
-        if value < 1:
-            raise ValueError("JWT_EXPIRE_MINUTES en az 1 olmalı.")
+        if not MIN_JWT_EXPIRE_MINUTES <= value <= MAX_JWT_EXPIRE_MINUTES:
+            raise ValueError(
+                f"JWT_EXPIRE_MINUTES {MIN_JWT_EXPIRE_MINUTES} ile {MAX_JWT_EXPIRE_MINUTES} "
+                "arasında olmalı (yönerge SES-01; uzun oturum için yenileme kullanılır)."
+            )
+        return value
+
+    @field_validator("max_request_body_bytes")
+    @classmethod
+    def body_limit_in_range(cls, value: int) -> int:
+        if not MAX_LOGO_BYTES <= value <= MAX_REQUEST_BODY_CEILING:
+            raise ValueError(
+                f"MAX_REQUEST_BODY_BYTES {MAX_LOGO_BYTES} ile {MAX_REQUEST_BODY_CEILING} arasında "
+                "olmalı (alt sınır: logo yüklemesi sığmalı)."
+            )
+        return value
+
+    @field_validator(
+        "db_connect_timeout_seconds", "db_query_timeout_seconds", "db_pool_timeout_seconds"
+    )
+    @classmethod
+    def db_timeouts_in_range(cls, value: int) -> int:
+        # 0 pyodbc'de "sınırsız" demektir; bilerek kabul edilmez.
+        if not 1 <= value <= MAX_DB_TIMEOUT_SECONDS:
+            raise ValueError(
+                f"Veritabanı zaman aşımı 1 ile {MAX_DB_TIMEOUT_SECONDS} sn arasında olmalı."
+            )
+        return value
+
+    @field_validator("session_max_hours")
+    @classmethod
+    def session_max_hours_in_range(cls, value: int) -> int:
+        if not 1 <= value <= MAX_SESSION_HOURS:
+            raise ValueError(f"SESSION_MAX_HOURS 1 ile {MAX_SESSION_HOURS} arasında olmalı.")
         return value
 
     @field_validator(
@@ -195,6 +287,26 @@ class Settings(BaseSettings):
             )
         return cleaned
 
+    @field_validator("trusted_proxies")
+    @classmethod
+    def trusted_proxies_must_be_networks(cls, value: str) -> str:
+        """Her öğe geçerli bir IP/ağ olmalı; herkese güvenen değerler reddedilir."""
+        cleaned = value.strip()
+        if cleaned.lower() == NO_PROXY:
+            return NO_PROXY
+        _parse_networks(cleaned)  # geçersizse ValueError
+        return cleaned
+
+    @model_validator(mode="after")
+    def check_trusted_proxies_in_prod(self) -> Self:
+        """Canlıda vekil ayarı unutulursa herkes tek IP görünür, deneme sınırı herkesi kilitler."""
+        if self.app_env == "prod" and not self.trusted_proxies:
+            raise ValueError(
+                "Prod ortamında TRUSTED_PROXIES tanımlı olmalı (ters vekilin IP'si ya da vekil "
+                f'yoksa "{NO_PROXY}").'
+            )
+        return self
+
     @model_validator(mode="after")
     def check_public_url_in_prod(self) -> Self:
         """Canlıda bağlantılar (içlerinde parola belirleme anahtarı var) yalnızca HTTPS olabilir."""
@@ -226,6 +338,19 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         """CORS_ORIGINS metnini listeye çevirir (boşlukları ve boş öğeleri atar)."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def trusted_proxy_networks(self) -> tuple[IPNetwork, ...]:
+        """TRUSTED_PROXIES'in ağ listesi ("none" ya da boşsa boş: başlık okunmaz)."""
+        if self.trusted_proxies in ("", NO_PROXY):
+            return ()
+        return _parse_networks(self.trusted_proxies)
+
+    @property
+    def effective_log_format(self) -> Literal["text", "json"]:
+        if self.log_format is not None:
+            return self.log_format
+        return "json" if self.app_env == "prod" else "text"
 
     @property
     def docs_enabled(self) -> bool:

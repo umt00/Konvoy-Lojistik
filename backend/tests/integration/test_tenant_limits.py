@@ -21,7 +21,15 @@ from app.core.context import RequestContext, Role
 from app.core.errors import AppError, ErrorCode
 from app.services.ai_service import AiService
 from scripts import provision_tenant, set_tenant_limits
-from tests.integration.api_helpers import ACCEPT, USERS, invite, login_headers, new_email
+from tests.integration.api_helpers import (
+    ACCEPT,
+    LOGIN,
+    ME,
+    USERS,
+    invite,
+    login_headers,
+    new_email,
+)
 from tests.integration.conftest import Account, MailBox
 from tests.integration.sql_helpers import purge_audit_log, run_sql, scalar
 
@@ -303,13 +311,16 @@ def test_ai_can_be_switched_off_for_one_company_only(
     def ctx(account: Account) -> RequestContext:
         return RequestContext(account.user_id, account.tenant_id, Role.OPERATOR, account.email)
 
+    # Her şirket kendi Session'ında: bir Session tek şirkete bağlanır (RLS, tenant_scope).
+    with Session(engine) as session:
+        assert AiService(session, enabled=True, llm=None).status(ctx(on)).enabled is True
     with Session(engine) as session:
         service = AiService(session, enabled=True, llm=None)
-        assert service.status(ctx(on)).enabled is True
         assert service.status(ctx(off)).enabled is False
         with pytest.raises(AppError) as caught:
             service.parse_dispatch(ctx(off), "34 ABC 123 ile 26 ton çimento")
         assert caught.value.code == ErrorCode.NOT_FOUND
+    with Session(engine) as session:
         # Sunucu düğmesi kapalıysa firma ayarı ne olursa olsun kapalı.
         assert AiService(session, enabled=False, llm=None).status(ctx(on)).enabled is False
 
@@ -455,6 +466,59 @@ def test_set_tenant_limits_argument_errors(code: str) -> None:
         ["--code", code, "--max-users", "3", "--unlimited-users"],
         ["--code", code, "--max-admins", "3", "--max-users", "2"],
         ["--code", "YOK-" + code, "--ai", "off"],  # olmayan şirket
+    ):
+        with pytest.raises(SystemExit):
+            set_tenant_limits.main(argv)
+
+
+def test_deactivating_a_company_locks_everyone_out_at_once_and_activating_restores_login(
+    client: TestClient,
+    create_account: Callable[..., Account],
+    engine: Engine,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Olay müdahale planı §2: tek komutla şirketi kapat; açık oturumlar ANINDA düşer."""
+    admin = create_account(role="ADMIN")
+    other = create_account(role="ADMIN")  # başka şirket: etkilenmemeli
+    code = str(scalar(engine, "SELECT code FROM tenants WHERE id = :t", t=admin.tenant_id))
+    headers = login_headers(client, admin)
+    other_headers = login_headers(client, other)
+    assert client.get(ME, headers=headers).status_code == 200
+
+    assert set_tenant_limits.main(["--code", code, "--deactivate"]) == 0
+    assert "KAPATILDI; 1 kullanıcının oturumu düşürüldü" in capsys.readouterr().out
+    assert client.get(ME, headers=headers).status_code == 401  # açık oturum hemen düştü
+    login = client.post(LOGIN, json={"email": admin.email, "password": admin.password})
+    assert login.status_code == 401  # yeni giriş de yok
+    assert client.get(ME, headers=other_headers).status_code == 200  # diğer şirket çalışıyor
+    assert scalar(
+        engine,
+        "SELECT COUNT(*) FROM audit_log WHERE action = N'TENANT_DEACTIVATED' "
+        "AND actor_user_id IS NULL AND tenant_id = :t AND changes LIKE N'%sessions_revoked%'",
+        t=admin.tenant_id,
+    ) == 1  # fmt: skip
+
+    assert set_tenant_limits.main(["--code", code, "--show"]) == 0
+    assert "KAPALI (giriş yok)" in capsys.readouterr().out
+    assert set_tenant_limits.main(["--code", code, "--deactivate"]) == 0
+    assert "zaten kapalı" in capsys.readouterr().out
+
+    assert set_tenant_limits.main(["--code", code, "--activate"]) == 0
+    assert "yeniden AÇILDI" in capsys.readouterr().out
+    assert client.get(ME, headers=headers).status_code == 401  # eski token geri gelmez
+    assert client.get(ME, headers=login_headers(client, admin)).status_code == 200
+    assert scalar(
+        engine,
+        "SELECT COUNT(*) FROM audit_log WHERE action = N'TENANT_ACTIVATED' AND tenant_id = :t",
+        t=admin.tenant_id,
+    ) == 1  # fmt: skip
+
+
+def test_company_status_flags_are_given_alone(code: str) -> None:
+    for argv in (
+        ["--code", code, "--deactivate", "--activate"],
+        ["--code", code, "--deactivate", "--max-users", "3"],
+        ["--code", code, "--activate", "--show"],
     ):
         with pytest.raises(SystemExit):
             set_tenant_limits.main(argv)

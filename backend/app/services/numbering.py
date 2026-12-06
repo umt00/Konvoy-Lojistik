@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.clock import today_istanbul
+from app.core.tenant_scope import bind_tenant
 
 _CALL = text(
     "DECLARE @v INT; EXEC dbo.sp_next_document_number :tenant, :kind, :year, @v OUTPUT; "
@@ -40,6 +41,7 @@ class NumberingService:
         self._session = session
 
     def _next(self, tenant_id: int, kind: str, year: int) -> int:
+        bind_tenant(self._session, tenant_id)  # RLS etiketi: sayaç o şirketin satırı
         value = self._session.execute(
             _CALL, {"tenant": tenant_id, "kind": kind, "year": year}
         ).scalar_one()
@@ -60,6 +62,7 @@ class NumberingService:
         Çağıranın transaction'ında artar; iş geri alınırsa sıra da geri alınır. İptal edilen
         irsaliyeler sayılmaya devam eder. Yeni gün ilk çağrıda 1 verir.
         """
+        bind_tenant(self._session, tenant_id)
         value = self._session.execute(
             _NEXT_DAILY, {"tenant": tenant_id, "day": issue_date}
         ).scalar_one()
@@ -73,6 +76,7 @@ class NumberingService:
         tükenmiş/başka şirketin ise THROW 50002 (`SERIES_EXHAUSTED_OR_INACTIVE`) fırlatır; üst
         katman bunu `translate_db_errors` ile SERIES_EXHAUSTED'a çevirir.
         """
+        bind_tenant(self._session, tenant_id)
         value = self._session.execute(
             _ALLOCATE_NOTE, {"tenant": tenant_id, "series": series_id}
         ).scalar_one()

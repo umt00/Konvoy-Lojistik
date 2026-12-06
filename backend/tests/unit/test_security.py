@@ -39,8 +39,9 @@ def make_token(**overrides: object) -> str:
         "tenant_id": 3,
         "role": Role.OPERATOR,
         "amr": ("pwd",),
+        "token_version": 4,
         "secret": SECRET,
-        "expires_minutes": 480,
+        "expires_minutes": 120,
     }
     args.update(overrides)
     token, _ = create_access_token(**args)  # type: ignore[arg-type]
@@ -58,6 +59,8 @@ def forge_access(
         "tid": 1,
         "role": "ADMIN",
         "iat": now,
+        "ver": 0,
+        "sat": int(now.timestamp()),
         "exp": now + timedelta(hours=1),
     }
     payload.update(payload_overrides or {})
@@ -102,7 +105,10 @@ def test_token_round_trip() -> None:
     assert claims.tenant_id == 3
     assert claims.role is Role.OPERATOR
     assert claims.amr == ("pwd",)
-    assert claims.expires_at - claims.issued_at == timedelta(minutes=480)
+    assert claims.token_version == 4
+    # Yeni girişte oturumun başlangıcı token'ın verildiği andır.
+    assert claims.session_started_at == claims.issued_at
+    assert claims.expires_at - claims.issued_at == timedelta(minutes=120)
 
 
 def test_multiple_authentication_methods_are_kept() -> None:
@@ -139,6 +145,8 @@ def test_token_signed_with_raw_secret_is_rejected() -> None:
         "tid": 1,
         "role": "ADMIN",
         "iat": now,
+        "ver": 0,
+        "sat": int(now.timestamp()),
         "exp": now + timedelta(hours=1),
     }
     token = jwt.encode(payload, SECRET, algorithm=ALGORITHM)
@@ -155,6 +163,8 @@ def test_alg_none_token_is_rejected() -> None:
             "tid": 1,
             "role": "ADMIN",
             "iat": now,
+            "ver": 0,
+            "sat": int(now.timestamp()),
             "exp": now + timedelta(hours=1),
         },
         key="",
@@ -173,6 +183,8 @@ def test_other_hmac_algorithm_is_rejected() -> None:
         "tid": 1,
         "role": "ADMIN",
         "iat": now,
+        "ver": 0,
+        "sat": int(now.timestamp()),
         "exp": now + timedelta(hours=1),
     }
     assert ALGORITHM == "HS256"
@@ -181,7 +193,7 @@ def test_other_hmac_algorithm_is_rejected() -> None:
         decode_access_token(token, secret=SECRET)
 
 
-@pytest.mark.parametrize("missing", ["sub", "tid", "role", "iat", "exp", "typ"])
+@pytest.mark.parametrize("missing", ["sub", "tid", "role", "ver", "sat", "iat", "exp", "typ"])
 def test_missing_required_claim_is_rejected(missing: str) -> None:
     with pytest.raises(TokenError):
         decode_access_token(forge_access(drop=missing), secret=SECRET)
@@ -301,3 +313,62 @@ def test_otp_hash_is_bound_to_user_and_secret() -> None:
     assert hash_otp_code("123456", user_id=1, secret=SECRET + "x") != digest
     # Başka kullanıcının özeti bu kullanıcının kodunu doğrulamaz.
     assert verify_otp_code("123456", user_id=2, secret=SECRET, expected_hash=digest) is False
+
+
+# -------------------------------------------- oturum: kart sürümü (ver) ve giriş anı (sat)
+
+
+def test_refreshed_token_keeps_session_start_and_is_capped_by_session_limit() -> None:
+    """Yenilenen token ilk girişin anını taşır; bitişi girişin mutlak üst sınırını aşamaz."""
+    started = datetime(2026, 12, 5, 8, 0, tzinfo=UTC)
+    now = started + timedelta(hours=9)  # üst sınır 10 saat: geriye 60 dk kaldı
+    token, expires_at = create_access_token(
+        user_id=7,
+        tenant_id=3,
+        role=Role.OPERATOR,
+        amr=("pwd", "otp"),
+        token_version=2,
+        secret=SECRET,
+        expires_minutes=120,
+        session_started_at=started,
+        session_max_minutes=600,
+        now=now,
+    )
+    # 120 dk değil, oturumun bittiği an (09:00 + 60 dk): 18:00.
+    assert expires_at == datetime(2026, 12, 5, 18, 0, tzinfo=UTC)
+    payload = jwt.decode(
+        token,
+        signing_key(SECRET, TOKEN_TYPE_ACCESS),
+        algorithms=[ALGORITHM],
+        options={"verify_exp": False, "verify_iat": False},  # sabit tarih (TEST-05)
+    )
+    assert payload["sat"] == int(started.timestamp())
+    assert payload["ver"] == 2
+
+
+def test_session_limit_does_not_shorten_a_fresh_token_inside_the_limit() -> None:
+    now = datetime.now(UTC)
+    _, expires_at = create_access_token(
+        user_id=7,
+        tenant_id=3,
+        role=Role.OPERATOR,
+        amr=("pwd",),
+        token_version=0,
+        secret=SECRET,
+        expires_minutes=120,
+        session_max_minutes=600,
+        now=now,
+    )
+    assert expires_at == now + timedelta(minutes=120)
+
+
+@pytest.mark.parametrize("bad_version", [-1, True, "3", 1.5, None])
+def test_invalid_token_version_is_rejected(bad_version: object) -> None:
+    with pytest.raises(TokenError):
+        decode_access_token(forge_access({"ver": bad_version}), secret=SECRET)
+
+
+def test_forged_valid_version_is_decoded() -> None:
+    """Kontrol grubu: geçerli `ver` ve `sat` ile elle üretilen token çözülür."""
+    claims = decode_access_token(forge_access({"ver": 3}), secret=SECRET)
+    assert claims.token_version == 3

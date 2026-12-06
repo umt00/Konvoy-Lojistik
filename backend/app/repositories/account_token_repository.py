@@ -21,6 +21,7 @@ from datetime import datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.core.tenant_scope import bind_tenant, system_scope
 from app.models.account_token import AccountToken
 from app.repositories.base import TenantRepository
 
@@ -103,15 +104,23 @@ class AccountTokenLookupRepository:
 
         `UPDLOCK, ROWLOCK`: SQLAlchemy'nin `with_for_update()` ifadesi SQL Server'da kilit üretmez
         (ADR-04).
+
+        Arama veritabanı şirket duvarını (RLS) `system_scope` ile yalnız kendi süresince açar.
+        Anahtar bulunursa Session onun şirketine bağlanır: bundan sonraki her iş o şirkettedir.
         """
         statement = (
             select(AccountToken)
             .where(AccountToken.token_hash == token_hash)
             .with_hint(AccountToken, "WITH (UPDLOCK, ROWLOCK)", "mssql")
         )
-        return self._session.execute(statement).scalar_one_or_none()
+        with system_scope(self._session):
+            row = self._session.execute(statement).scalar_one_or_none()
+        if row is not None:
+            bind_tenant(self._session, row.tenant_id)
+        return row
 
     def consume(self, token: AccountToken, now: datetime) -> None:
         """Anahtarı tüketir: aynı bağlantı ikinci kez kullanılamaz."""
+        bind_tenant(self._session, token.tenant_id)  # yazma, anahtarın şirketi adına yapılır
         token.consumed_at = now
         self._session.flush()

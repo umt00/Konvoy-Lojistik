@@ -4,10 +4,39 @@
 {$SITE_ADDRESS} {
 	encode zstd gzip
 
+	# İstek gövdesi sınırı: API'deki MAX_REQUEST_BODY_BYTES ile aynı (1 MiB; en büyük meşru istek
+	# 512 KB'lık logo). Aşan istek API'ye hiç ulaşmaz (413).
+	request_body {
+		max_size 1MiB
+	}
+
+	# Güvenlik başlıkları (FE-02). "?" = yalnızca yanıtta YOKSA ekle: API kendi (daha sıkı)
+	# değerlerini zaten verir, logo ucu kendi CSP'sini verir; bunlar korunur. Ekran (web) ve
+	# beklenmeyen hata yanıtları bu varsayılanları alır.
+	# DİKKAT: her başlık AYRI `header` satırında olmalı. Tek blokta toplanan "?" kuralları birlikte
+	# değerlendirilir: yanıtta biri bile varsa HİÇBİRİ eklenmez (canlı denemede görüldü).
+	#
+	# Tarayıcı bu alan adına 1 yıl yalnızca HTTPS ile gitsin. includeSubDomains/preload BİLEREK yok:
+	# alan adının diğer alt alan adlarını etkilemesin (kararı alan adı sahibi verir).
+	header ?Strict-Transport-Security "max-age=31536000"
+	header ?X-Content-Type-Options "nosniff"
+	header ?X-Frame-Options "DENY"
+	header ?Referrer-Policy "strict-origin-when-cross-origin"
+	# Ekran için temel CSP: başka sitede çerçeveye gömülemez, eklenti (object) çalışmaz. Script
+	# kaynak kuralları gerçek ön yüz hazır olunca ön yüz ekibiyle sıkılaştırılır (FE-01).
+	header ?Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+	# Sunucu yazılımının adını söyleme.
+	header -Server
+
 	# API ve Swagger
-	@api path /api/* /health /docs /docs/* /openapi.json
+	@api path /api/* /health /health/* /docs /docs/* /openapi.json
 	handle @api {
-		reverse_proxy api:8000
+		reverse_proxy api:8000 {
+			# İstemcinin gönderdiği X-Forwarded-For'u EZ: API'ye yalnızca Caddy'nin gördüğü gerçek
+			# bağlantı adresi gider (istemci sahte IP yazamaz). API bu başlığa yalnızca Caddy'nin
+			# sabit IP'sinden geldiğinde güvenir (compose.yml: TRUSTED_PROXIES, CADDY_IP).
+			header_up X-Forwarded-For {remote_host}
+		}
 	}
 
 	# Geri kalan her şey: ekran

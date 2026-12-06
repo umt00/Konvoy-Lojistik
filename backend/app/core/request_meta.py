@@ -4,9 +4,9 @@ Servisler HTTP `Request` nesnesini görmez (ADR-06). Ara katman bu iki değeri i
 `ContextVar`'a koyar; `AuditService` oradan okar. Yalnızca OKUMA amaçlı izleme bilgisidir:
 yetki ya da tenant kararı ASLA buradan verilmez (onlar `RequestContext`'ten gelir).
 
-IP, doğrudan bağlanan istemcinin adresidir. `X-Forwarded-For` bilerek OKUNMAZ: istemci onu
-kendisi yazabilir (sahte iz). Ters vekilin (Caddy) arkasında bu, vekilin adresi olur; güvenilir
-vekil zinciri tanımlanana kadar kabul edilen sınırdır.
+IP, gerçek istemcinin adresidir: doğrudan bağlanan adres, ya da bu adres TRUSTED_PROXIES'te
+tanımlı bir ters vekilse vekilin `X-Forwarded-For` başlığına yazdığı adres (app/core/client_ip.py).
+Güvenilmeyen bir kaynaktan gelen başlık okunmaz; istemci kendi IP'sini uyduramaz.
 """
 
 from __future__ import annotations

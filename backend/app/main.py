@@ -16,9 +16,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
 from app.api.v1.router import api_v1_router
+from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.core.logging_setup import configure_logging
 from app.core.middleware import RequestIdMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 
 API_DESCRIPTION = """
 FTL (tam araç yük) nakliye ofisi için çok kiracılı operasyon ve finans API'si.
@@ -37,6 +40,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Uygulamayı kurar: ara katmanlar, hata yakalayıcılar ve router'lar."""
     settings = settings or get_settings()
     docs = settings.docs_enabled
+    # Testler (APP_ENV=test) pytest'in log yakalamasına karışmasın diye log kurulumu yapılmaz.
+    if settings.app_env != "test":
+        configure_logging(settings.effective_log_format)
 
     app = FastAPI(
         title="Konvoy FTL API",
@@ -50,6 +56,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         swagger_ui_parameters={"persistAuthorization": True},
     )
 
+    # İlk eklenen ara katman en İÇTE çalışır. Boyut sınırı CORS ve request_id'nin içinde: 413
+    # yanıtı da CORS başlıklarını (tarayıcı okuyabilsin) ve izleme kimliğini taşır.
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_body_bytes)
     if settings.cors_origin_list:
         app.add_middleware(
             CORSMiddleware,
@@ -59,7 +68,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             expose_headers=["X-Request-ID"],
         )
     # En son eklenen ara katman en DIŞTA çalışır: request_id her yanıta (CORS dahil) eklenir.
-    app.add_middleware(RequestIdMiddleware)
+    app.add_middleware(RequestIdMiddleware, trusted_proxies=settings.trusted_proxy_networks)
+    # En dışta: hata, 413 ve CORS yanıtları da güvenlik başlıklarını taşır. (Beklenmeyen 500'ü
+    # Starlette bu katmanın dışında üretir; canlıda Caddy o yanıta da varsayılan başlıkları ekler.)
+    hsts = settings.app_env == "prod"
+    app.add_middleware(SecurityHeadersMiddleware, hsts=hsts, docs_enabled=docs)
 
     register_exception_handlers(app)
     app.include_router(health_router)

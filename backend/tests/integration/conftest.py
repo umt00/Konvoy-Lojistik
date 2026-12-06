@@ -29,6 +29,7 @@ from app.core.security import hash_password
 from app.main import create_app
 from app.models import Tenant, User
 from tests.db_guard import unsafe_test_database
+from tests.integration.harness_scope import build_harness_engine
 from tests.integration.sql_helpers import purge_audit_log, purge_tenant_domain_data
 
 TEST_PASSWORD = "Test-Parola-123!"
@@ -59,9 +60,13 @@ def settings() -> Settings:
 
 @pytest.fixture(scope="session")
 def engine(settings: Settings) -> Engine:
-    del settings  # yalnızca ayarların önce yüklenmesini garanti eder
+    """Testlerin KENDİ kurulum/temizlik bağlantıları: sistem kapsamında (bkz. harness_scope).
+
+    Uygulama bu havuzu kullanmaz; API çağrıları şirket duvarının (RLS) tam arkasında çalışır.
+    """
     try:
-        eng = get_engine()
+        get_engine()  # uygulamanın havuzu da aynı ayarlarla hazır olsun
+        eng = build_harness_engine(settings)
         with eng.connect() as connection:
             connection.execute(text("SELECT 1"))
     except Exception as exc:
@@ -190,7 +195,8 @@ def make_client(
     """MFA AÇIK uygulama istemcisi üretir; ayarlar `overrides` ile değiştirilebilir."""
     del engine
 
-    def make(**overrides: object) -> TestClient:
+    def make(*, peer: tuple[str, int] | None = None, **overrides: object) -> TestClient:
+        """`peer`: TCP bağlantısının geldiği adres (ör. ters vekil); verilmezse "testclient"."""
         mfa_settings = settings.model_copy(
             update={
                 "mfa_enabled": True,
@@ -202,6 +208,8 @@ def make_client(
         app = create_app(mfa_settings)
         app.dependency_overrides[get_settings] = lambda: mfa_settings
         app.dependency_overrides[get_email_sender] = lambda: mailbox
+        if peer is not None:
+            return TestClient(app, raise_server_exceptions=False, client=peer)
         return TestClient(app, raise_server_exceptions=False)
 
     return make

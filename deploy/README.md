@@ -40,7 +40,8 @@ deploy/dc.sh ps -a          # beklenen: api "healthy", migrate "Exited (0)", db 
 deploy/dc.sh run --rm --no-deps api python scripts/create_admin.py
 ```
 
-Sağlık: `curl http://localhost:8000/health` → `{"success":true,...,"database":"ok"}`.
+Sağlık: `curl http://localhost:8000/health` → `{"success":true,...,"database":"ok"}` (hazırlık: veritabanı dahil).
+`/health/live` yalnızca sürecin ayakta olduğunu söyler, veritabanına gitmez (yeniden başlatma kararı için).
 Bilgisayar uyumasın: macOS'ta `caffeinate -s` (ya da Enerji ayarlarından uykuyu kapat), Windows'ta güç planı "uyumasın".
 
 > **Apple Silicon (M1/M2/M3) Mac ev sahibi olursa:** SQL Server Rosetta ile taklit edilir; çalışır ama eşzamanlılık
@@ -72,6 +73,9 @@ seçilebilir). Sonrasında yönetici diğer çalışanları **davetle** açar (`
 bağlantı gider, kendi parolasını belirler. Bağlantı `APP_PUBLIC_URL` adresiyle kurulur: `.env.shared` içinde **ekibin
 ekranı açtığı adresle birebir aynı** olmalı (örn. `APP_PUBLIC_URL=http://10.147.17.5:5173`; canlıda `https://...`).
 
+> **Canlıda (APP_ENV=prod) onay:** `create_admin.py`, `provision_tenant.py` ve `set_tenant_limits.py` yazmadan önce hedef veritabanını
+> gösterip onay ister: terminalde `evet` yazın ya da komuta `--yes` ekleyin (otomasyonda `--yes` şart). `demo_users.py` canlıda hiç çalışmaz.
+
 ## 3. Günlük işler
 
 | İş | Komut |
@@ -95,6 +99,10 @@ deploy/restore.sh deploy/backups/ftl-TARİH.bak     # MEVCUT VERİNİN ÜZERİNE
 * `restore.sh` güvenlidir: yedeği **önce doğrular** (bozuksa hiçbir şeye dokunmaz); hata olsa da veritabanını çok
   kullanıcılı kipe geri alır ve API'yi yeniden başlatır.
 * Günlük otomatik yedek (macOS/Linux `crontab -e`, her gece 03:30): `30 3 * * * cd /yol/Konvoy && deploy/backup.sh >> deploy/backups/cron.log 2>&1`
+* Günlük temizlik (KVKK saklama süresi; her gece 04:00): 30 günden eski, işi bitmiş giriş kodlarını ve
+  davet/sıfırlama bağlantılarını siler (kabul edilmemiş davetlere dokunmaz):
+  `0 4 * * * cd /yol/Konvoy && deploy/dc.sh run --rm --no-deps api python scripts/purge_expired_tokens.py --yes >> deploy/backups/cron.log 2>&1`
+  Önce ne gideceğini görmek için: `... scripts/purge_expired_tokens.py --dry-run`.
 
 ## 5. Kiralık sunucuya (VPS) taşıma: 6 adım
 
@@ -111,7 +119,6 @@ deploy/restore.sh deploy/backups/ftl-TARİH.bak     # MEVCUT VERİNİN ÜZERİNE
    WEB_BIND=127.0.0.1
    CORS_ORIGINS=https://konvoy.ornek.com
    APP_PUBLIC_URL=https://konvoy.ornek.com   # davet/sıfırlama bağlantıları bununla kurulur
-   FORWARDED_ALLOW_IPS=*     # yalnız Caddy ile: deneme sınırı gerçek istemci IP'sini görsün
    ```
 5. **Veriyi taşı:** sunucuda `deploy/dc.sh up -d --build`. Eski bilgisayarda `deploy/backup.sh`, dosyayı sunucuya `scp`, sunucuda
    `deploy/restore.sh yedek.bak`.
@@ -119,7 +126,7 @@ deploy/restore.sh deploy/backups/ftl-TARİH.bak     # MEVCUT VERİNİN ÜZERİNE
    sonra eski bilgisayardaki ortamı durdur (`deploy/dc.sh down`).
 
 > **Parola deneme sınırı vardır (OQ-21):** bir e-posta için 5, bir IP için 30 hatalı parola / 15 dk → 15 dk kilit (doğru parola da
-> reddedilir). Parola sıfırlama kilidi kaldırır. Ayarlar: `LOGIN_MAX_FAILURES`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES`,
+> reddedilir). IP, Caddy'nin yazdığı gerçek istemci adresidir (Caddy sabit IP'de çalışır, API yalnızca ona güvenir; ayar gerekmez). Parola sıfırlama kilidi kaldırır. Ayarlar: `LOGIN_MAX_FAILURES`, `LOGIN_IP_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES`,
 > `LOGIN_LOCK_MINUTES`. Canlıda kodlar için kişisel Gmail yerine kendi alan adınla bir e-posta hizmeti kullanın
 > (yalnızca `setup-mail.sh`/`.env.shared` değişir).
 

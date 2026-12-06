@@ -82,7 +82,12 @@ def test_invalid_public_urls_are_refused(bad: str) -> None:
 
 
 def test_prod_requires_https_links() -> None:
-    smtp = {"mfa_enabled": True, "smtp_host": "smtp.gmail.com", "mail_from": "a@gmail.com"}
+    smtp = {
+        "mfa_enabled": True,
+        "smtp_host": "smtp.gmail.com",
+        "mail_from": "a@gmail.com",
+        "trusted_proxies": "none",
+    }
     with pytest.raises(ValidationError, match="https"):
         build(app_env="prod", app_public_url="http://konvoy.example.com", **smtp)
     assert build(app_env="prod", app_public_url="https://konvoy.example.com", **smtp)

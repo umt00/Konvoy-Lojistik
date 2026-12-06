@@ -43,6 +43,11 @@ Veritabanı portu yalnızca **bu bilgisayara** (`127.0.0.1`) açıktır; ağdaki
 Bağlantı adresinde `localhost` değil **`127.0.0.1`** yazın: macOS'ta ODBC Driver 18, `localhost` adıyla bu porta
 bağlanırken zaman aşımına düşüyor (`HYT00 Login timeout expired`). Ekiple ortak kullanım için veritabanını ağa açma, ortak API'yi kullan.
 
+> **Tablolar boş mu görünüyor?** Şirket duvarı (RLS, migration 018/019) açıktır: "hangi şirket adına"
+> etiketi olmayan bağlantı şirket tablolarında hiçbir satır görmez (`sa` dahil). Sorgudan önce:
+> `EXEC sys.sp_set_session_context N'konvoy_scope', N'system';` (tüm şirketler) ya da
+> `EXEC sys.sp_set_session_context N'tenant_id', 1;` (yalnız 1 numaralı şirket).
+
 ## Sık karşılaşılan sorunlar
 
 | Belirti | Çözüm |
@@ -52,6 +57,7 @@ bağlanırken zaman aşımına düşüyor (`HYT00 Login timeout expired`). Ekipl
 | `dosya uygulandıktan sonra değişmiş` | Uygulanmış bir migration'ı düzenlemişsin. Geri al, yeni numaralı dosya ekle. `--status` hangisi olduğunu gösterir. |
 | `SSL Provider ... certificate verify failed` | Yerel Docker sunucusu self-signed sertifika kullanır. `.env` içine `MSSQL_TRUST_SERVER_CERT=yes` ekle (yalnız yerelde). |
 | Konteyner `unhealthy` / çöküyor | Rosetta kapalı olabilir; Docker Desktop ayarını aç, `docker compose up -d db`'yi tekrarla. |
+| Tam test koşusunda arada `Cannot open database`, `08S01` hataları; konteyner yeniden başlamış | Apple Silicon'da SQL Server Rosetta ile x86 taklidinde çalışır ve uzun, yoğun yükte ara sıra çöker (`docker events`: `die exit=139`, SIGSEGV; günlükte iz yok). Kod hatası değildir, x86 sunucuda olmaz. `restart: unless-stopped` konteyneri ~10 sn'de geri getirir; o andaki testleri `pytest --lf` ile yeniden çalıştır. |
 | Veritabanını sıfırdan kurmak (yalnız kendi makinen!) | `docker compose down -v` (veriyi siler), sonra yukarıdaki adımlar. |
 
 ## ERD (tablo ilişki şeması)

@@ -22,10 +22,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.password_policy import check_password_policy
 from app.core.security import hash_password
+from app.core.tenant_scope import system_scope
 from app.models import User
+from scripts._safety import refuse_in_prod
 
 
 def read_password() -> str:
@@ -38,8 +41,11 @@ def read_password() -> str:
 
 
 def main() -> int:
+    # Tek ortak parolayla hesap açar: canlıda ASLA (yönerge CFG-03).
+    refuse_in_prod(get_settings(), "demo_users.py")
     password = read_password()
-    with Session(get_engine()) as session, session.begin():
+    # Demo kullanıcıları birden çok şirkettedir: sistem kapsamında (RLS); canlıda zaten çalışmaz.
+    with Session(get_engine()) as session, session.begin(), system_scope(session):
         users = list(
             session.scalars(
                 select(User)

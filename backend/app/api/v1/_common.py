@@ -9,8 +9,17 @@ from fastapi import Query, Request
 from app.core.envelope import Envelope, Meta
 from app.core.middleware import request_id_of
 
-Page = Annotated[int, Query(ge=1, description="Sayfa numarası (1'den başlar).")]
-PageSize = Annotated[int, Query(ge=1, le=100, description="Sayfa başına kayıt (en çok 100).")]
+# Sayfa numarası üst sınırı (API-03): çok büyük sayfa, veritabanına milyonlarca satırı atlatan
+# (OFFSET) pahalı bir sorgu yaptırır. 10.000 x 100 = 1 milyon kayıt; ofis ölçeğinin çok üstü.
+MAX_PAGE = 10_000
+MAX_PAGE_SIZE = 100
+Page = Annotated[
+    int, Query(ge=1, le=MAX_PAGE, description=f"Sayfa numarası (1'den başlar, en çok {MAX_PAGE}).")
+]
+PageSize = Annotated[
+    int,
+    Query(ge=1, le=MAX_PAGE_SIZE, description=f"Sayfa başına kayıt (en çok {MAX_PAGE_SIZE})."),
+]
 SearchText = Annotated[str | None, Query(max_length=100, description="Aranacak metin.")]
 ActiveFilter = Annotated[bool | None, Query(description="Yalnız aktif/pasif kayıtlar.")]
 

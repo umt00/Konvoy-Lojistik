@@ -24,6 +24,7 @@ def settings_for(env: str = "local", **overrides: object) -> Settings:
             smtp_host="smtp.example.com",
             mail_from="a@example.com",
             app_public_url="https://konvoy.example.com",
+            trusted_proxies="172.29.53.10",
         )
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[arg-type]

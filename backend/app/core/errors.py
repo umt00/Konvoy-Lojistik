@@ -11,7 +11,9 @@ yüzden kodlar sonradan sessizce değiştirilmez/eklenmez. Tek bilinçli genişl
 
 from __future__ import annotations
 
+import contextlib
 import logging
+import traceback
 from enum import StrEnum
 
 from fastapi import FastAPI, Request
@@ -46,6 +48,7 @@ class ErrorCode(StrEnum):
     USER_LIMIT_REACHED = "USER_LIMIT_REACHED"
     ADMIN_LIMIT_REACHED = "ADMIN_LIMIT_REACHED"
     RATE_LIMITED = "RATE_LIMITED"  # çok fazla hatalı deneme; Retry-After başlığı süreyi verir
+    PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"  # istek gövdesi sınırı aştı (MAX_REQUEST_BODY_BYTES)
     INTERNAL_ERROR = "INTERNAL_ERROR"
 
 
@@ -65,8 +68,12 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.USER_LIMIT_REACHED: 409,
     ErrorCode.ADMIN_LIMIT_REACHED: 409,
     ErrorCode.RATE_LIMITED: 429,
+    ErrorCode.PAYLOAD_TOO_LARGE: 413,
     ErrorCode.INTERNAL_ERROR: 500,
 }
+
+
+PAYLOAD_TOO_LARGE_MESSAGE = "İstek gövdesi çok büyük."
 
 
 class AppError(Exception):
@@ -134,14 +141,50 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
         return _respond(request, ErrorCode.FORBIDDEN, "Bu işlem için yetkiniz yok.")
     if exc.status_code == 404:
         return _respond(request, ErrorCode.NOT_FOUND, "Kayıt bulunamadı.")
+    if exc.status_code == 413:
+        return _respond(request, ErrorCode.PAYLOAD_TOO_LARGE, PAYLOAD_TOO_LARGE_MESSAGE)
     if exc.status_code >= 500:
         return _respond(request, ErrorCode.INTERNAL_ERROR, "Beklenmeyen bir hata oluştu.")
     return _respond(request, ErrorCode.VALIDATION_ERROR, "İstek geçersiz.")
 
 
+# Bu yakalayıcının logladığı istisnaya konan işaret. Starlette istisnayı yanıt gönderildikten sonra
+# sunucunun da loglaması için YENİDEN fırlatır; uvicorn'un kopyası (ham mesajıyla) filtrede düşer.
+LOGGED_MARK = "_konvoy_logged"
+
+
+def log_unhandled(exc: BaseException, request_id: str | None) -> None:
+    """Beklenmeyen hatayı loglar. Veritabanı hatasında mesaj metni YAZILMAZ (OBS-02, PRIV-03)."""
+    from app.core.db_errors import describe_db_error, find_db_error  # döngüsel içe aktarma
+
+    db_error = find_db_error(exc)
+    if db_error is None:
+        logger.exception("beklenmeyen hata request_id=%s", request_id, exc_info=exc)
+    else:
+        # Nerede oldu (dosya:satır) yazılır, ne içerdiği (sürücü mesajı) yazılmaz.
+        where = "".join(traceback.format_list(traceback.extract_tb(exc.__traceback__)))
+        logger.error(
+            "beklenmeyen veritabanı hatası request_id=%s %s\n%s",
+            request_id,
+            describe_db_error(db_error),
+            where.rstrip(),
+        )
+    # __slots__ kullanan nadir istisnaya işaret konamaz; o durumda yalnızca kopya loglanır.
+    with contextlib.suppress(AttributeError):
+        setattr(exc, LOGGED_MARK, True)
+
+
+class AlreadyLoggedFilter(logging.Filter):
+    """Bizim zaten (güvenli biçimde) logladığımız istisnanın sunucu kopyasını düşürür."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        exc = record.exc_info[1] if record.exc_info else None
+        return not (exc is not None and getattr(exc, LOGGED_MARK, False))
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     # Ayrıntı (stack trace) yalnızca sunucu log'una yazılır, istemciye ASLA dönmez.
-    logger.exception("beklenmeyen hata request_id=%s", request_id_of(request), exc_info=exc)
+    log_unhandled(exc, request_id_of(request))
     return _respond(request, ErrorCode.INTERNAL_ERROR, "Beklenmeyen bir hata oluştu.")
 
 
@@ -151,3 +194,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, validation_error_handler)  # type: ignore[arg-type]
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, unhandled_exception_handler)
+    # Sunucunun (uvicorn) "Exception in ASGI application" kopyası: ham mesaj log'a düşmesin.
+    server_logger = logging.getLogger("uvicorn.error")
+    if not any(isinstance(f, AlreadyLoggedFilter) for f in server_logger.filters):
+        server_logger.addFilter(AlreadyLoggedFilter())

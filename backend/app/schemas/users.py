@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.core.context import Role
 
@@ -18,6 +18,8 @@ NewPassword = Annotated[str, Field(min_length=1, max_length=128, description="Ye
 
 class UserInviteRequest(BaseModel):
     """Yöneticinin yeni çalışan davet etme isteği."""
+
+    model_config = ConfigDict(extra="forbid")  # bilinmeyen alan 422 (AUTHZ-05)
 
     email: EmailStr = Field(description="Davet edilecek kişinin e-postası (giriş adresi olacak).")
     full_name: FullName
@@ -46,15 +48,21 @@ class InviteResultData(BaseModel):
 
 
 class AcceptInviteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # bilinmeyen alan 422 (AUTHZ-05)
+
     token: LinkToken
     password: NewPassword
 
 
 class ForgotPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # bilinmeyen alan 422 (AUTHZ-05)
+
     email: EmailStr
 
 
 class ResetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # bilinmeyen alan 422 (AUTHZ-05)
+
     token: LinkToken
     password: NewPassword
 
@@ -70,4 +78,6 @@ class MessageData(BaseModel):
 
 
 class RoleChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # bilinmeyen alan 422 (AUTHZ-05)
+
     role: Role = Field(description="Yeni rol: ADMIN, OPERATOR, FINANCE, DISPATCHER ya da VIEWER.")

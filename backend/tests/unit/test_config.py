@@ -13,14 +13,19 @@ DB_URL = "mssql+pyodbc://u:p@localhost:1433/ftl?driver=ODBC+Driver+18+for+SQL+Se
 
 def build(**overrides: object) -> Settings:
     # _env_file=None: gerçek .env dosyası testi etkilemesin.
-    values: dict[str, object] = {"database_url": DB_URL, "jwt_secret": GOOD_SECRET}
+    values: dict[str, object] = {
+        "database_url": DB_URL,
+        "jwt_secret": GOOD_SECRET,
+        "app_env": "local",
+    }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[arg-type]
 
 
 def test_valid_settings_load() -> None:
     settings = build()
-    assert settings.jwt_expire_minutes == 480
+    assert settings.jwt_expire_minutes == 120
+    assert settings.session_max_hours == 10
     assert settings.app_env == "local"
     assert settings.docs_enabled is True
 
@@ -52,9 +57,28 @@ def test_expire_minutes_must_be_positive() -> None:
         build(jwt_expire_minutes=0)
 
 
+def test_expire_minutes_upper_limit_is_120() -> None:
+    """Yönerge SES-01: erişim token'ı en çok 120 dk (uzun oturum yenilemeyle)."""
+    assert build(jwt_expire_minutes=120).jwt_expire_minutes == 120
+    with pytest.raises(ValidationError):
+        build(jwt_expire_minutes=121)
+
+
+def test_session_max_hours_limits() -> None:
+    assert build(session_max_hours=1).session_max_hours == 1
+    assert build(session_max_hours=24).session_max_hours == 24
+    for bad in (0, 25):
+        with pytest.raises(ValidationError):
+            build(session_max_hours=bad)
+
+
 def test_docs_are_disabled_in_prod() -> None:
     settings = build(
-        app_env="prod", mfa_enabled=True, app_public_url="https://konvoy.example.com", **SMTP
+        app_env="prod",
+        mfa_enabled=True,
+        app_public_url="https://konvoy.example.com",
+        trusted_proxies="none",
+        **SMTP,
     )
     assert settings.docs_enabled is False
 
@@ -93,8 +117,13 @@ def test_mfa_can_be_disabled_outside_prod_without_smtp() -> None:
 
 
 def test_mfa_cannot_be_disabled_in_prod() -> None:
-    with pytest.raises(ValidationError, match="Prod"):
-        build(app_env="prod", mfa_enabled=False, app_public_url="https://konvoy.example.com")
+    with pytest.raises(ValidationError, match="MFA_ENABLED kapatılamaz"):
+        build(
+            app_env="prod",
+            mfa_enabled=False,
+            app_public_url="https://konvoy.example.com",
+            trusted_proxies="none",
+        )
 
 
 def test_smtp_username_and_password_must_come_together() -> None:
@@ -163,3 +192,89 @@ def test_logo_url_is_optional_and_trimmed() -> None:
     assert (
         build(mail_logo_url="  https://x.example/l.png ").mail_logo_url == "https://x.example/l.png"
     )
+
+
+# --- Güvenilir ters vekiller (DOS-03) ---
+
+
+def prod(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "app_env": "prod",
+        "mfa_enabled": True,
+        "app_public_url": "https://konvoy.example.com",
+        **SMTP,
+    }
+    values.update(overrides)
+    return build(**values)
+
+
+def test_trusted_proxies_default_is_empty_and_reads_no_header() -> None:
+    settings = build()
+    assert settings.trusted_proxies == ""
+    assert settings.trusted_proxy_networks == ()
+
+
+def test_trusted_proxies_accept_addresses_and_networks() -> None:
+    settings = build(trusted_proxies=" 172.29.53.10 , 10.0.0.0/24,::1 ")
+    assert [str(n) for n in settings.trusted_proxy_networks] == [
+        "172.29.53.10/32",
+        "10.0.0.0/24",
+        "::1/128",
+    ]
+
+
+@pytest.mark.parametrize("value", ["none", "NONE", " None "])
+def test_trusted_proxies_none_means_no_proxy(value: str) -> None:
+    settings = build(trusted_proxies=value)
+    assert settings.trusted_proxies == "none"
+    assert settings.trusted_proxy_networks == ()
+
+
+@pytest.mark.parametrize(
+    "bad", ["*", "0.0.0.0/0", "::/0", "caddy", "10.0.0.5/24", "300.1.1.1", "10.0.0.1, *"]
+)
+def test_trusted_proxies_refuse_everyone_and_garbage(bad: str) -> None:
+    with pytest.raises(ValidationError, match="TRUSTED_PROXIES"):
+        build(trusted_proxies=bad)
+
+
+def test_prod_requires_trusted_proxies_decision() -> None:
+    with pytest.raises(ValidationError, match="TRUSTED_PROXIES"):
+        prod()
+    assert prod(trusted_proxies="none").trusted_proxy_networks == ()
+    assert len(prod(trusted_proxies="172.29.53.10").trusted_proxy_networks) == 1
+
+
+# --- Ortam adı (CFG-01) ---
+
+
+def test_app_env_has_no_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_ENV", raising=False)
+    with pytest.raises(ValidationError, match="app_env"):
+        Settings(_env_file=None, database_url=DB_URL, jwt_secret=GOOD_SECRET)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("bad", ["", "production", "dev", "PROD "])
+def test_app_env_must_be_exact(bad: str) -> None:
+    with pytest.raises(ValidationError):
+        build(app_env=bad)
+
+
+# --- Veritabanı zaman aşımları (DB-04) ---
+
+
+def test_db_timeout_defaults() -> None:
+    settings = build()
+    assert settings.db_connect_timeout_seconds == 10
+    assert settings.db_query_timeout_seconds == 30
+    assert settings.db_pool_timeout_seconds == 10
+
+
+@pytest.mark.parametrize(
+    "field", ["db_connect_timeout_seconds", "db_query_timeout_seconds", "db_pool_timeout_seconds"]
+)
+@pytest.mark.parametrize("bad", [0, -1, 301])
+def test_db_timeouts_cannot_be_disabled_or_huge(field: str, bad: int) -> None:
+    # 0 pyodbc'de "sınırsız" demektir.
+    with pytest.raises(ValidationError, match="zaman aşımı"):
+        build(**{field: bad})

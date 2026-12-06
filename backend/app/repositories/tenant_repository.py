@@ -10,11 +10,13 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session, undefer
 
+from app.core.tenant_scope import bind_tenant
 from app.models.tenant import Tenant
 
 
 class TenantProfileRepository:
     def __init__(self, session: Session, tenant_id: int) -> None:
+        bind_tenant(session, tenant_id)  # RLS etiketi (bkz. repositories/base.py)
         self._session = session
         self._tenant_id = tenant_id
 

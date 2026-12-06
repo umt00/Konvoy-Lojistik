@@ -77,6 +77,13 @@ def test_record_filters_secret_fields_even_if_caller_skips_diff() -> None:
     added: list[Any] = []
 
     class FakeSession:
+        # Repository, Session'ı şirkete bağlar (RLS etiketi, app/core/tenant_scope.py).
+        def __init__(self) -> None:
+            self.info: dict[str, Any] = {}
+
+        def get_transaction(self) -> None:
+            return None
+
         def add(self, entry: Any) -> None:
             added.append(entry)
 

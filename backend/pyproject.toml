@@ -20,6 +20,8 @@ dependencies = [
 dev = [
     "mypy>=1.13",
     "pytest>=8.3",
+    "pytest-cov>=7.1.0",
+    "pytest-randomly>=5.1.0",
     "ruff>=0.8",
 ]
 
@@ -55,6 +57,19 @@ addopts = "-ra --strict-markers"
 markers = [
     "integration: requires a real SQL Server instance (DATABASE_URL)",
 ]
+
+# Kapsam (yönerge TEST-02): `scripts/test.sh --cov` ile ölçülür. Alt sınır (fail_under) ilk tam
+# ölçümden sonra konur; ölçmeden tahminle sayı yazılmaz.
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+# Alt sınır (TEST-02). Ölçülen: %98,1 (satır + dal, 6 Aralık 2026 tam koşu). Bir puan pay bırakıldı.
+# Yalnız `--cov` ile TAM koşuda anlamlıdır; parça koşularda --cov kullanmayın.
+fail_under = 97
 
 [[tool.mypy.overrides]]
 module = "pyodbc"
