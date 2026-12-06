@@ -40,6 +40,11 @@ docker compose exec db bash -c '/opt/mssql-tools18/bin/sqlcmd -C -I -S localhost
 Beklenen: **19 tablo** (`schema_migrations` dahil), 53 yabancı anahtar.
 Bağlantı bilgisi (DBeaver / Azure Data Studio): `localhost,1433`, kullanıcı `sa`, şifre `.env`, veritabanı `ftl`, "Trust server certificate" açık.
 
+> **Tablolar boş mu görünüyor?** Şirket duvarı (RLS, migration 018/019) açıktır: "hangi şirket adına"
+> etiketi olmayan bağlantı şirket tablolarında hiçbir satır görmez (`sa` dahil). Sorgudan önce:
+> `EXEC sys.sp_set_session_context N'konvoy_scope', N'system';` (tüm şirketler) ya da
+> `EXEC sys.sp_set_session_context N'tenant_id', 1;` (yalnız 1 numaralı şirket).
+
 ## Sık karşılaşılan sorunlar
 
 | Belirti | Çözüm |

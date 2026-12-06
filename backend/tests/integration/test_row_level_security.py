@@ -1,5 +1,8 @@
 """Veritabanı düzeyinde şirket duvarı (RLS, yönerge TEN-03): gerçek SQL Server.
 
+* Duvar AÇIK: uygulama kodu filtreyi unutsa bile veritabanı yalnız etiketteki şirketi gösterir,
+  başka şirket adına yazdırmaz; etiketsiz bağlantı hiçbir şirket satırı görmez.
+
 * Migration 018'in politikası şirket verisi taşıyan HER tabloyu kapsar (yeni tablo eklenip
   politikaya eklenmezse bu test kırılır).
 * Kural fonksiyonu yalnız etiketteki şirketi ya da açık sistem kapsamını geçirir.
@@ -9,13 +12,19 @@
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Callable
+
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.db import build_engine, get_engine
 from app.core.tenant_scope import bind_tenant, system_scope
+from app.models import Tenant, User
+from tests.integration.conftest import Account
 
 READ_CONTEXT = text(
     "SELECT CAST(SESSION_CONTEXT(N'tenant_id') AS BIGINT), "
@@ -82,8 +91,7 @@ def test_policy_covers_every_tenant_owned_table(engine: Engine) -> None:
         assert kinds == required, table
 
 
-def test_policy_is_installed_switched_off_until_the_app_is_wired(engine: Engine) -> None:
-    # H4a: politika kurulu ama KAPALI. Uygulama etiketlemeyi öğrenince ayrı migration açar.
+def test_policy_is_on_and_schema_bound(engine: Engine) -> None:
     with engine.connect() as connection:
         enabled, schema_bound = connection.execute(
             text(
@@ -91,7 +99,7 @@ def test_policy_is_installed_switched_off_until_the_app_is_wired(engine: Engine)
                 "WHERE name = 'tenant_isolation'"
             )
         ).one()
-    assert (enabled, schema_bound) == (False, True)
+    assert (enabled, schema_bound) == (True, True)
 
 
 # ---------------------------------------------------------------------- kural fonksiyonu
@@ -211,3 +219,104 @@ def test_test_harness_pool_is_system_scope_but_the_app_pool_is_not(
         assert _context(session)[:2] == (47, None)  # bağlanmış: uygulama gibi
     with app_engine.connect() as connection:
         assert connection.execute(READ_CONTEXT).one()[:2] == (None, None)
+
+
+# ---------------------------------------------------------------------- duvar: kanıtlar
+
+BLOCKED = "33504"  # SQL Server: block predicate ihlali
+
+
+@pytest.fixture
+def two(create_account: Callable[..., Account]) -> tuple[Account, Account]:
+    return create_account(role="ADMIN"), create_account(role="ADMIN")
+
+
+def test_unlabelled_connection_sees_no_company_rows(
+    app_engine: Engine, engine: Engine, two: tuple[Account, Account]
+) -> None:
+    ids = {"a": two[0].tenant_id, "b": two[1].tenant_id}
+    sql = text("SELECT COUNT(*) FROM users WHERE tenant_id IN (:a, :b)")
+    with engine.connect() as connection:  # sistem kapsamı: satırlar gerçekten var
+        assert connection.execute(sql, ids).scalar_one() == 2
+    with app_engine.connect() as connection:
+        assert connection.execute(sql, ids).scalar_one() == 0
+        assert connection.execute(text("SELECT COUNT(*) FROM tenants")).scalar_one() == 0
+
+
+def test_query_without_tenant_filter_still_returns_only_the_bound_company(
+    app_engine: Engine, two: tuple[Account, Account]
+) -> None:
+    """Filtreyi unutan kod: WHERE tenant_id YOK; veritabanı yine yalnız A şirketini verir."""
+    a, b = two
+    with Session(app_engine) as session, session.begin():
+        bind_tenant(session, a.tenant_id)
+        users = session.scalars(select(User)).all()
+        tenants = session.scalars(select(Tenant)).all()
+        assert {u.tenant_id for u in users} == {a.tenant_id}
+        assert a.user_id in {u.id for u in users}
+        assert [t.id for t in tenants] == [a.tenant_id]
+        assert session.get(User, b.user_id) is None  # B'nin kullanıcısı birincil anahtarla bile yok
+
+
+def test_cannot_write_a_row_for_another_company(
+    app_engine: Engine, two: tuple[Account, Account]
+) -> None:
+    a, b = two
+    with Session(app_engine) as session:
+        bind_tenant(session, a.tenant_id)
+        with pytest.raises(DBAPIError) as caught, session.begin():
+            session.execute(
+                text(
+                    "INSERT INTO users (tenant_id, email, password_hash, full_name, role) "
+                    "VALUES (:t, :e, N'x', N'Sızma', N'ADMIN')"
+                ),
+                {"t": b.tenant_id, "e": f"rls-{uuid.uuid4().hex[:10]}@konvoytest.com"},
+            )
+        assert BLOCKED in str(caught.value.orig)
+
+
+def test_cannot_move_a_row_to_another_company(
+    app_engine: Engine, two: tuple[Account, Account]
+) -> None:
+    a, b = two
+    with Session(app_engine) as session:
+        bind_tenant(session, a.tenant_id)
+        with pytest.raises(DBAPIError) as caught, session.begin():
+            session.execute(
+                text("UPDATE users SET tenant_id = :b WHERE id = :u"),
+                {"b": b.tenant_id, "u": a.user_id},
+            )
+        assert BLOCKED in str(caught.value.orig)
+
+
+def test_cannot_change_another_companys_rows(
+    app_engine: Engine, engine: Engine, two: tuple[Account, Account]
+) -> None:
+    a, b = two
+    with Session(app_engine) as session, session.begin():
+        bind_tenant(session, a.tenant_id)
+        changed = session.execute(
+            text("UPDATE users SET full_name = N'Ele geçirildi' WHERE id = :u"), {"u": b.user_id}
+        )
+        assert changed.rowcount == 0  # type: ignore[attr-defined]
+    with engine.connect() as connection:
+        name = connection.execute(
+            text("SELECT full_name FROM users WHERE id = :u"), {"u": b.user_id}
+        ).scalar_one()
+    assert name != "Ele geçirildi"
+
+
+def test_changes_made_in_system_scope_are_written_before_it_closes(
+    app_engine: Engine, engine: Engine, create_account: Callable[..., Account]
+) -> None:
+    """`with s.begin(), system_scope(s)`: commit kapsamdan SONRA olur; değişiklik kaybolmamalı."""
+    account = create_account(role="ADMIN")
+    with Session(app_engine) as session, session.begin(), system_scope(session):
+        user = session.get(User, account.user_id)
+        assert user is not None
+        user.full_name = "Sistemde Değişti"
+    with engine.connect() as connection:
+        name = connection.execute(
+            text("SELECT full_name FROM users WHERE id = :u"), {"u": account.user_id}
+        ).scalar_one()
+    assert name == "Sistemde Değişti"

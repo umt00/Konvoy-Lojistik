@@ -85,12 +85,18 @@ def system_scope(session: Session) -> Iterator[Session]:
 
     Yalnız şirket bilinmeden yapılması zorunlu işlerde kullanılır; kullanıldığı yerler testle
     sınırlandırılmıştır. Blok bitince (hata olsa da) önceki hâl geri yüklenir.
+
+    Blok normal biterse bekleyen ORM değişiklikleri kapsam KAPANMADAN yazılır (flush). Aksi hâlde
+    `with session.begin(), system_scope(session):` sırasında commit kapsamdan SONRA olur;
+    etiketsiz UPDATE veritabanında 0 satıra dokunur ve değişiklik sessizce kaybolur.
     """
     previous = in_system_scope(session)
     session.info[_INFO_SYSTEM] = True
     _apply_if_active(session)
     try:
         yield session
+        if _transaction_is_usable(session):
+            session.flush()
     finally:
         session.info[_INFO_SYSTEM] = previous
         _apply_if_active(session)
@@ -110,9 +116,13 @@ def _apply_if_active(session: Session) -> None:
     Hata sonrası geri alınmayı bekleyen transaction'a dokunulmaz (asıl hatayı örtmesin); o
     transaction zaten kullanılamaz, sonraki transaction after_begin ile doğru etiketi alır.
     """
-    transaction = session.get_transaction()
-    if transaction is not None and transaction.is_active:
+    if _transaction_is_usable(session):
         _write_context(session.connection(), session)
+
+
+def _transaction_is_usable(session: Session) -> bool:
+    transaction = session.get_transaction()
+    return transaction is not None and transaction.is_active
 
 
 @event.listens_for(Session, "after_begin")

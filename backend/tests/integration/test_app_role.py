@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, closing
 from dataclasses import dataclass, replace
 
@@ -21,6 +21,7 @@ from sqlalchemy import Engine, text
 
 from scripts import create_db_user
 from scripts.migrate import Settings, load_settings
+from tests.integration.conftest import Account
 
 
 @dataclass
@@ -130,6 +131,23 @@ def test_account_can_do_the_daily_work(app_login: AppLogin, cleanup_tenants: lis
             "SELECT @v; ROLLBACK;"
         ).fetchone()
     assert value[0] == 1
+
+
+def test_account_sees_no_company_rows_without_a_label(
+    app_login: AppLogin, create_account: Callable[..., Account]
+) -> None:
+    """RLS (TEN-03) gerçek uygulama hesabında da geçerli: etiket yoksa şirket satırı yok."""
+    mine = create_account(role="ADMIN")
+    other = create_account(role="ADMIN")
+    with app_login.connect() as connection:
+        cursor = connection.cursor()
+        visible = "SELECT COUNT(*) FROM dbo.users WHERE tenant_id IN (?, ?)"
+        assert cursor.execute(visible, mine.tenant_id, other.tenant_id).fetchone()[0] == 0
+        assert cursor.execute("SELECT COUNT(*) FROM dbo.tenants").fetchone()[0] == 0
+        cursor.execute("EXEC sys.sp_set_session_context N'tenant_id', ?", mine.tenant_id)
+        assert cursor.execute(visible, mine.tenant_id, other.tenant_id).fetchone()[0] == 1
+        ids = [r[0] for r in cursor.execute("SELECT id FROM dbo.tenants").fetchall()]
+        assert ids == [mine.tenant_id]
 
 
 def test_migration_ledger_is_read_only_for_the_app(app_login: AppLogin) -> None:

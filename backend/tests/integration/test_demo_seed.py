@@ -15,6 +15,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -37,6 +38,7 @@ from app.services.ledger_service import LedgerService
 from app.services.note_service import NoteService
 from app.services.transport_service import TransportService
 from scripts import migrate
+from tests.integration.harness_scope import install_system_scope
 
 BACKEND = Path(__file__).resolve().parents[2]
 SEED = BACKEND.parent / "database" / "seeds" / "demo_seed.sql"
@@ -44,10 +46,11 @@ D = Decimal
 YEAR = today_istanbul().year  # seed numaralarındaki yıl = yükleme yılı
 
 
-@pytest.fixture(scope="module")
-def scratch(settings: Settings) -> Iterator[Engine]:
+@contextmanager
+def seeded_database(settings: Settings, suffix: str) -> Iterator[Engine]:
+    """Migration'lar + demo seed yüklü GEÇİCİ veritabanı; blok bitince silinir."""
     url = make_url(settings.database_url.get_secret_value())
-    name = f"{url.database}_seed"
+    name = f"{url.database}_{suffix}"
     scratch_url = url.set(database=name)
     cfg = migrate.settings_from_url(scratch_url.render_as_string(hide_password=False), {})
     try:
@@ -57,8 +60,11 @@ def scratch(settings: Settings) -> Iterator[Engine]:
     try:
         with pyodbc.connect(cfg.connection_string(name), autocommit=False) as conn:
             migrate.run_migrate(conn, migrate.discover_migrations())
-        engine = create_engine(
-            scratch_url.render_as_string(hide_password=False), isolation_level="AUTOCOMMIT"
+        # Testin kendi sorguları tüm şirketleri görür (RLS sistem kapsamı, harness_scope).
+        engine = install_system_scope(
+            create_engine(
+                scratch_url.render_as_string(hide_password=False), isolation_level="AUTOCOMMIT"
+            )
         )
         with engine.connect() as connection:
             connection.exec_driver_sql(SEED.read_text(encoding="utf-8"))
@@ -71,6 +77,21 @@ def scratch(settings: Settings) -> Iterator[Engine]:
                 f"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
                 f"DROP DATABASE [{name}]; END"
             )
+
+
+@pytest.fixture(scope="module")
+def scratch(settings: Settings) -> Iterator[Engine]:
+    """Seed'in KENDİSİNİ okuyan testler için (bu veritabanını değiştiren test yok)."""
+    with seeded_database(settings, "seed") as engine:
+        yield engine
+
+
+@pytest.fixture
+def scratch_rw(settings: Settings) -> Iterator[Engine]:
+    """Seed'in üstüne YAZAN test için ayrı kopya: okuyan testlerin gördüğü veri değişmesin
+    (test sırası rastgeledir, pytest-randomly)."""
+    with seeded_database(settings, "seed_rw") as engine:
+        yield engine
 
 
 def rows(engine: Engine, sql: str, **params: Any) -> list[dict[str, Any]]:
@@ -362,8 +383,9 @@ def test_dates_are_relative_and_never_in_the_future(scratch: Engine) -> None:
 
 
 def test_demo_users_script_activates_only_demo_accounts(
-    scratch: Engine, monkeypatch: pytest.MonkeyPatch
+    scratch_rw: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    scratch = scratch_rw
     from app.core.security import verify_password
     from scripts import demo_users
 
@@ -408,7 +430,8 @@ def job_id(engine: Engine, number: str, tenant: int) -> int:
     )
 
 
-def test_work_continues_on_top_of_seed_with_real_services(scratch: Engine) -> None:
+def test_work_continues_on_top_of_seed_with_real_services(scratch_rw: Engine) -> None:
+    scratch = scratch_rw
     # Servisler kendi transaction'ını açar; AUTOCOMMIT bağlantı bunu bozar, normal bağlantı kullanılır.
     engine = create_engine(scratch.url.render_as_string(hide_password=False))
     try:

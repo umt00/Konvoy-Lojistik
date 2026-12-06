@@ -1860,3 +1860,35 @@ GO
 INSERT INTO dbo.schema_migrations (version, name, checksum) VALUES (18, N'018_row_level_security', '8aea79d60f2cc08beea496ddcfb3acc56f94f5a27ead3f36bea80f5398ba9100');
 GO
 
+-- ===== 019_enable_row_level_security.sql =====
+-- =====================================================================================
+-- 019_enable_row_level_security.sql : ŞİRKET DUVARINI (RLS) AÇAR (yönerge TEN-03)
+-- =====================================================================================
+-- 018 politikayı KAPALI kurmuştu. Uygulama artık her transaction'da şirket etiketini yazıyor
+-- (app/core/tenant_scope.py) ve şirket bilinmeden yapılan meşru işler (giriş araması, davet/
+-- sıfırlama bağlantısı, betikler, migration'lar) sistem kapsamını açıkça açıyor.
+--
+-- Bundan sonra:
+--   * Etiketsiz bir bağlantı şirket tablolarında HİÇBİR satır görmez ve yazamaz.
+--   * Uygulama bir sorguda `tenant_id` filtresini unutsa bile veritabanı yalnız etiketteki şirketin
+--     satırlarını döndürür; başka şirket adına satır yazılamaz.
+--   * Elle sorgu (SSMS, sqlcmd) yapan yönetici önce kapsam açmalıdır:
+--         EXEC sys.sp_set_session_context N'konvoy_scope', N'system';
+--     ya da yalnız bir şirket için:
+--         EXEC sys.sp_set_session_context N'tenant_id', 7;
+--
+-- ACİL KAPATMA (olay müdahale planı §9): uygulama beklenmedik biçimde boş sonuç görürse
+--     ALTER SECURITY POLICY security.tenant_isolation WITH (STATE = OFF);
+-- Kapatmak ikinci duvarı kaldırır, uygulamanın kendi filtresi çalışmaya devam eder. Sorun
+-- giderilince yeniden açılır (STATE = ON).
+
+SET QUOTED_IDENTIFIER ON;
+SET ANSI_NULLS ON;
+GO
+
+ALTER SECURITY POLICY security.tenant_isolation WITH (STATE = ON);
+GO
+GO
+INSERT INTO dbo.schema_migrations (version, name, checksum) VALUES (19, N'019_enable_row_level_security', 'fb05f124c1584b97c0559863d636294c03e850a35f0f0333cf88226fb7c560ba');
+GO
+

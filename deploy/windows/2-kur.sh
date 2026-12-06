@@ -89,7 +89,8 @@ tamam "API sağlıklı, veritabanı bağlı"
 
 # --- 6) İlk yönetici --------------------------------------------------------------------------
 adim "6/6" "İlk şirket ve yönetici hesabı"
-if "$DEPLOY/dc.sh" exec -T db bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d ftl -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM users"' 2>/dev/null | grep -qx '[1-9][0-9]*'; then
+# Şirket duvarı (RLS, migration 019): etiketsiz sorgu hiç satır görmez; sayım sistem kapsamında.
+if "$DEPLOY/dc.sh" exec -T db bash -c '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d ftl -h -1 -W -Q "SET NOCOUNT ON; EXEC sys.sp_set_session_context N'\''konvoy_scope'\'', N'\''system'\''; SELECT COUNT(*) FROM users"' 2>/dev/null | grep -qx '[1-9][0-9]*'; then
   tamam "Kullanıcı zaten var; atlandı (yeni kişi eklemek için KURULUM.md)"
 else
   read -r -p "    Şirket kodu (kısa, örn. DEMO): " KOD

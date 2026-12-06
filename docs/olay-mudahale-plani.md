@@ -69,6 +69,10 @@ Sızan anahtarla herkes istediği kişi adına token üretebilir: **en acil olay
 4. Düzeltme + **o durumu yeniden üreten test** yazılmadan API tekrar açılmaz.
 5. Bu her zaman kişisel veri ihlalidir: §7.
 
+Not: veritabanında ikinci bir duvar var (RLS, §9). Böyle bir olay iki duvarın birden aşıldığını
+gösterir; en olası yerler sistem kapsamı açan iki arama (`LoginLookupRepository`,
+`AccountTokenLookupRepository`) ve betiklerdir.
+
 ## 7. Kişisel veri ihlali: KVKK bildirimi
 
 - Kişisel Verileri Koruma Kurulu'na ihlalin öğrenilmesinden itibaren **en geç 72 saat** içinde bildirim
@@ -80,6 +84,20 @@ Sızan anahtarla herkes istediği kişi adına token üretebilir: **en acil olay
 
 Kısa rapor: ne oldu, nasıl fark edildi, ne kadar sürdü, neyi düzelttik, **tekrarını engelleyen değişiklik**
 (test, ayar, süreç). Bu plan eksik çıktıysa güncellenir.
+
+## 9. Veritabanı şirket duvarı (RLS) sorun çıkarırsa
+
+Her bağlantı "hangi şirket adına" etiketiyle çalışır; etiketsiz bağlantı şirket tablolarında **hiçbir
+satır görmez**. Belirti: uygulama ya da bir betik beklenmedik biçimde boş liste, "bulunamadı" ya da
+`33504` (block predicate) hatası veriyor.
+
+- **Elle sorgu (SSMS / sqlcmd)** önce kapsam açmalı, yoksa her tablo boş görünür:
+  `EXEC sys.sp_set_session_context N'konvoy_scope', N'system';` (tüm şirketler) ya da
+  `EXEC sys.sp_set_session_context N'tenant_id', 7;` (yalnız 7 numaralı şirket).
+- **Acil kapatma** (uygulama çalışmıyor, sebep RLS):
+  `ALTER SECURITY POLICY security.tenant_isolation WITH (STATE = OFF);`
+  Uygulamanın kendi şirket filtresi çalışmaya devam eder; yalnız ikinci duvar kalkar. Sebep
+  düzeltilip test yazılınca `STATE = ON` ile yeniden açılır. Kapalı kaldığı süre olay raporuna yazılır.
 
 ## Tatbikat
 

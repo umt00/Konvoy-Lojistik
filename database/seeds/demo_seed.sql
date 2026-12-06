@@ -3,6 +3,9 @@
 -- Tarihler yükleme gününe göredir (@today, İstanbul takvimi).
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+-- Şirket duvarı (RLS, migration 018/019): seed TÜM şirketlere yazar ve boşluk kontrolü tüm
+-- şirketleri görmelidir. Sistem kapsamı bu bağlantı kapanana kadar geçerlidir.
+EXEC sys.sp_set_session_context @key = N'konvoy_scope', @value = N'system';
 IF EXISTS (SELECT 1 FROM dbo.tenants)
     THROW 51000, 'DEMO_SEED_REQUIRES_EMPTY_DATABASE: dbo.tenants is not empty', 1;
 DECLARE @today DATE = CAST(SYSDATETIMEOFFSET() AT TIME ZONE 'Turkey Standard Time' AS DATE);

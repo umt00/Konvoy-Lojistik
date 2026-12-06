@@ -42,7 +42,11 @@ _HARNESS_ENGINES: set[int] = set()
 
 def build_harness_engine(settings: Settings) -> Engine:
     """Testlerin kendi işleri için sistem kapsamlı, AYRI bağlantı havuzu."""
-    engine = build_engine(settings)
+    return install_system_scope(build_engine(settings))
+
+
+def install_system_scope(engine: Engine) -> Engine:
+    """Verilen havuzun her bağlantısını sistem kapsamında başlatır (ör. geçici seed veritabanı)."""
 
     @event.listens_for(engine, "checkout")
     def _enter_system_scope(dbapi_connection: Any, record: Any, proxy: Any) -> None:
