@@ -86,7 +86,16 @@ backend/scripts/provision_tenant.sh --code ACME --title "Acme Nakliyat A.Ş." \
 Önce her şey doğrulanır (tek hata varsa hiçbir şey yazılmaz); yeni şirkette en az bir ADMIN daveti şarttır.
 Docker ortamında: `deploy/dc.sh run --rm --no-deps api python scripts/provision_tenant.py ...`
 
-> **Canlıda (APP_ENV=prod) onay:** `create_admin.py`, `provision_tenant.py` ve `set_tenant_limits.py` yazmadan önce hedef veritabanını
+Sonraki işler (aynı klasörden, Docker'da `deploy/dc.sh run --rm --no-deps api python scripts/...`):
+
+| Ne | Komut |
+|---|---|
+| Paket sınırı / yapay zekâ | `set_tenant_limits.py --code ACME --max-users 5 --max-admins 2 --ai off` (`--show` gösterir) |
+| Şirketi kapat / aç (sözleşme bitti, şüpheli hesaplar) | `set_tenant_limits.py --code ACME --deactivate` / `--activate` (kapatınca oturumlar hemen düşer) |
+| Oturumları düşür (olay anı) | `revoke_sessions.py --email kisi@firma.com` / `--code ACME` / `--all-tenants --yes` |
+| Eski giriş kodu ve bağlantıları sil (her gece) | `purge_expired_tokens.py --yes` (`--dry-run` önce sayar) |
+
+> **Canlıda (APP_ENV=prod) onay:** `create_admin.py`, `provision_tenant.py`, `set_tenant_limits.py` ve `purge_expired_tokens.py` yazmadan önce hedef veritabanını
 > gösterip onay ister: terminalde `evet` yazın ya da komuta `--yes` ekleyin (otomasyonda `--yes` şart). `demo_users.py` canlıda hiç çalışmaz.
 
 ### Denetim izi (`audit_log`)
@@ -283,7 +292,12 @@ her istek       ->  JWT'yi doğrula  ->  kullanıcıyı veritabanıyla TEKRAR do
 * Her istekte kullanıcı veritabanından okunur: pasife alınan kullanıcı/şirket, değişen rol ya da değişen kart sürümü token'ı geçersiz kılar.
 * Başarısız girişte (e-posta yok, parola yanlış, hesap pasif) hep aynı `401` ve aynı mesaj döner; yanıt süresi de eşitlenir.
 * Başka şirketin kaydı için `404` döner (varlığı sızdırılmaz). `tenant_id` yalnızca token'dan gelir.
-* Yeni korumalı router: `APIRouter(dependencies=[Depends(get_current_context)])`. Rol sınırı: `Depends(require_roles(Role.ADMIN))`.
+* Yeni korumalı uç nokta: `Depends(require_permission(Permission.X))` (rol değil İZİN istenir; hangi rolün hangi
+  izne sahip olduğu `app/core/permissions.py`'dedir). Her uç ya herkese açık listesinde, ya "giriş yapmış herkes"
+  listesinde ya da `require_permission` ile korunur; `tests/unit/test_route_classification.py` bunu denetler.
+* **Veritabanı şirket duvarı (RLS):** her transaction "hangi şirket adına" etiketiyle çalışır; veritabanı yalnız o
+  şirketin satırlarını gösterir ve başka şirket adına yazdırmaz (migration 018/019, `app/core/tenant_scope.py`).
+  Repository'ler etiketi kendiliğinden koyar; yeni bir şirket tablosu politikaya eklenmezse test kırılır.
 * Yeni bir giriş yöntemi (ör. authenticator): yeni bir kimlik kanıtlama metodu yaz, sonunda **aynı `issue_token`**'ı çağır.
 
 ### `JWT_SECRET` güvenliği
@@ -297,12 +311,14 @@ her istek       ->  JWT'yi doğrula  ->  kullanıcıyı veritabanıyla TEKRAR do
 ## Bilinen eksikler (unutulmasın)
 
 * Kilitleme saldırısı: biri başkasının e-postasını sürekli yanlış deneyerek 15 dk kilitleyebilir. Kısa kilit, IP sınırı ve "parolamı unuttum" ile açılma bunu hafifletir; kabul edilen ödünleşim.
-* Yenileme token'ı yok (ADR-09, MVP): token bitince yeniden giriş.
-* Parola sıfırlanınca ya da hesap pasifleştirilince **verilmiş erişim token'ları süresi dolana kadar geçerli kalır**; pasif kullanıcı her istekte yeniden denetlendiği için pasifleştirme anında etkilidir, parola değişimi etkili değildir (token iptali sonraya).
+* Ayrı bir "yenileme token'ı" yoktur; bunun yerine geçerli erişim token'ı `POST /auth/refresh` ile sessizce yenilenir
+  (en çok `SESSION_MAX_HOURS`, 10 saat). Token'lar tarayıcıda tutulur; ön yüzün XSS'e karşı sıkı CSP kullanması gerekir.
 * **E-posta değiştirme yok (OQ-25):** geçici yol eski hesabı pasifleştirip yeni adrese davet göndermektir (kişi yeni `id` alır; eski kayıtlar denetim kaydındaki ad/e-posta kopyasıyla okunur). Rol yönetimi şablon roller üzerindendir (OQ-26).
 * Davette "bu e-posta zaten kayıtlı" bilgisi sızmasın diye hata genel tutulur; yönetici gerçek nedeni görmez (bilinçli ödünleşim).
 * Authenticator uygulaması (TOTP) ve kurtarma kodları yok.
-* Uygulama veritabanına `sa` ile bağlanıyor; canlıdan önce kısıtlı hesap (rol `008`, hesap `scripts/create_db_user.py`; ortak ortam kitinde zaten kullanılır).
+* Yerel geliştirmede uygulama veritabanına `sa` ile bağlanır; canlı kurulum (`deploy/compose.yml`) kısıtlı
+  `ftl_app` hesabını kullanır (rol `008`, hesap `scripts/create_db_user.py`). Şirket duvarı (RLS) ikisinde de geçerlidir.
+* Veritabanı bağlantısı canlıda henüz sertifika doğrulamıyor (`TrustServerCertificate=yes`); sunucu kurulumunda (adım I).
 
 ## Testler çok yavaşsa ya da "takılmış" görünüyorsa
 
