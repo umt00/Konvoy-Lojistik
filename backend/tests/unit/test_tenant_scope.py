@@ -147,3 +147,72 @@ def test_only_tenant_scope_writes_the_session_context() -> None:
         and path.name != "tenant_scope.py"
     ]
     assert offenders == []
+
+
+# ------------------------------------------------------------- havuz temizliği ve istek bağlama
+
+
+class _FakeCursor:
+    def __init__(self, fail: bool) -> None:
+        self.fail = fail
+        self.executed: list[str] = []
+
+    def execute(self, sql: str) -> None:
+        if self.fail:
+            raise RuntimeError("bağlantı koptu")
+        self.executed.append(sql)
+
+    def close(self) -> None:
+        pass
+
+
+class _FakeConnection:
+    def __init__(self, fail: bool) -> None:
+        self.cursor_obj = _FakeCursor(fail)
+        self.rolled_back = False
+
+    def cursor(self) -> _FakeCursor:
+        return self.cursor_obj
+
+    def rollback(self) -> None:
+        self.rolled_back = True
+
+
+class _FakeRecord:
+    def __init__(self) -> None:
+        self.invalidated = False
+
+    def invalidate(self) -> None:
+        self.invalidated = True
+
+
+def test_checkin_clears_the_label_and_keeps_a_healthy_connection() -> None:
+    connection, record = _FakeConnection(fail=False), _FakeRecord()
+    tenant_scope.reset_connection_scope(connection, record)
+    assert connection.cursor_obj.executed == [tenant_scope._CLEAR_CONTEXT_SQL]
+    assert connection.rolled_back is True
+    assert record.invalidated is False
+
+
+def test_checkin_discards_a_connection_whose_label_cannot_be_cleared() -> None:
+    """Etiketi silinemeyen bağlantı başka bir isteğe (başka şirkete) VERİLMEZ, atılır."""
+    connection, record = _FakeConnection(fail=True), _FakeRecord()
+    tenant_scope.reset_connection_scope(connection, record)
+    assert record.invalidated is True
+
+
+def test_the_request_session_is_bound_to_the_token_company() -> None:
+    """get_current_context, isteğin Session'ını token'daki şirkete bağlar (repository'den önce)."""
+    from app.api.deps import get_current_context
+    from app.core.context import RequestContext, Role
+
+    class _Service:
+        def resolve_context(self, token: str) -> RequestContext:
+            assert token == "tkn"
+            return RequestContext(user_id=5, tenant_id=42, role=Role.VIEWER)
+
+    session = Session()
+    ctx = get_current_context("tkn", _Service(), session)  # type: ignore[arg-type]
+    assert ctx.tenant_id == 42
+    assert bound_tenant(session) == 42
+    assert in_system_scope(session) is False

@@ -22,8 +22,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.db import build_engine, get_engine
-from app.core.tenant_scope import bind_tenant, system_scope
+from app.core.tenant_scope import bind_tenant, bound_tenant, in_system_scope, system_scope
 from app.models import Tenant, User
+from app.repositories.account_token_repository import AccountTokenLookupRepository
 from tests.integration.conftest import Account
 
 READ_CONTEXT = text(
@@ -320,3 +321,30 @@ def test_changes_made_in_system_scope_are_written_before_it_closes(
             text("SELECT full_name FROM users WHERE id = :u"), {"u": account.user_id}
         ).scalar_one()
     assert name == "Sistemde Değişti"
+
+
+def test_a_found_link_binds_the_session_to_its_company(
+    app_engine: Engine, engine: Engine, create_account: Callable[..., Account]
+) -> None:
+    """Bağlantı araması duvarı yalnız kendi süresince açar; bulunan anahtarın şirketi bağlanır.
+
+    Sonraki okumalar (kullanıcıyı yükleme gibi) o şirket adına yapılır, sistem kapsamında değil.
+    """
+    account = create_account(role="OPERATOR", active=False)
+    token_hash = uuid.uuid4().hex + uuid.uuid4().hex
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO account_tokens (tenant_id, user_id, purpose, token_hash, expires_at, "
+                "created_at) VALUES (:t, :u, 'INVITE', :h, DATEADD(HOUR, 1, SYSUTCDATETIME()), "
+                "SYSUTCDATETIME())"
+            ),
+            {"t": account.tenant_id, "u": account.user_id, "h": token_hash},
+        )
+    with Session(app_engine) as session, session.begin():
+        row = AccountTokenLookupRepository(session).get_by_hash_for_update(token_hash)
+        assert row is not None
+        assert bound_tenant(session) == account.tenant_id
+        assert in_system_scope(session) is False
+        tenant, scope, _ = _context(session)
+        assert (tenant, scope) == (account.tenant_id, None)
