@@ -67,6 +67,8 @@ class AuditAction(StrEnum):
     TENANT_PROFILE_UPDATED = "TENANT_PROFILE_UPDATED"
     TENANT_LOGO_CHANGED = "TENANT_LOGO_CHANGED"
     TENANT_LIMITS_CHANGED = "TENANT_LIMITS_CHANGED"  # komut satırından (biz)
+    TENANT_DEACTIVATED = "TENANT_DEACTIVATED"  # komut satırından: şirket kapatıldı, oturumlar düştü
+    TENANT_ACTIVATED = "TENANT_ACTIVATED"  # komut satırından: şirket yeniden açıldı
     PARTY_CREATED = "PARTY_CREATED"
     PARTY_UPDATED = "PARTY_UPDATED"
     VEHICLE_CREATED = "VEHICLE_CREATED"

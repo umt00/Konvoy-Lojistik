@@ -29,13 +29,12 @@ Not: 2 adımlı giriş açıksa saldırganın kişinin e-postasına da erişimi 
 ## 2. Bir şirketin tüm hesapları şüpheli / şirketle sözleşme bitti
 
 ```
-deploy/dc.sh run --rm --no-deps api python scripts/revoke_sessions.py --code ACME
+deploy/dc.sh run --rm --no-deps api python scripts/set_tenant_limits.py --code ACME --deactivate
 deploy/dc.sh run --rm --no-deps api python scripts/set_tenant_limits.py --code ACME --show
 ```
-Sonra kullanıcıları tek tek pasifleştir (`POST /api/v1/users/{id}/deactivate`).
-
-> **Eksik:** şirketin tamamını pasife alan bir komut henüz yok (`tenants.is_active` alanı var ve giriş bunu
-> kontrol ediyor, ama değiştiren betik yok). Gerekirse `set_tenant_limits.py`'ye `--deactivate` eklenecek.
+`--deactivate` şirketi kapatır: kimse giriş yapamaz ve **açık oturumların hepsi hemen düşer**. Diğer
+şirketler etkilenmez; işlem denetim kaydına yazılır (`TENANT_DEACTIVATED`). Yeniden açmak:
+`--activate` (kullanıcılar yeniden giriş yapar; eski oturumlar geri gelmez). Veri silinmez.
 
 ## 3. JWT_SECRET (token imzalama anahtarı) sızdı
 

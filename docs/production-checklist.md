@@ -80,7 +80,7 @@
 | TEST-02 Coverage tabanı | ⚠️ | Ölçüm kuruldu (`pytest-cov`, `scripts/test.sh --cov`, satır+dal). Yalnız birim testleriyle %65. Taban (`fail_under`) sondaki tam koşuda ölçülen değere göre konacak. | H |
 | TEST-06 Rastgele sıra | ✅ | `pytest-randomly`: her koşu karışık sırada; birim testleri 5 farklı tohumla, 6 entegrasyon dosyası 2 tohumla geçti. Tekrar için `--randomly-seed=N`. | H |
 | BCK-02 RPO/RTO yazılı | ❌ | Yok. | I |
-| PROC-04 Olay müdahale planı | ✅ | `docs/olay-mudahale-plani.md`: hesap ele geçirme, şirket, JWT/DB/SMTP sırrı sızması, veri kaybı, şirketler arası sızıntı, KVKK 72 saat. Komutlar: `revoke_sessions.py`, `restore.sh`. Eksik: şirketi pasife alan komut; tatbikat adım I'da. | H |
+| PROC-04 Olay müdahale planı | ✅ | `docs/olay-mudahale-plani.md`: hesap ele geçirme, şirket, JWT/DB/SMTP sırrı sızması, veri kaybı, şirketler arası sızıntı, KVKK 72 saat. Komutlar: `revoke_sessions.py`, `set_tenant_limits.py --deactivate` (şirketi kapatır, oturumları düşürür), `restore.sh`. Tatbikat adım I'da. | H |
 
 ## Plan adımları
 * **C** ~~Oturum iptali~~ BİTTİ (5 Aralık): `token_version`, logout, refresh, `revoke_sessions.py`; token ömrü 120 dk + 10 saat oturum (Lead kararı: seçenek 1).
