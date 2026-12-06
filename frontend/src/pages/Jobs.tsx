@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, Truck } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError, queryString, type Schema } from "../api/client";
-import { useOffice } from "../api/office";
+import { canReadExpenses, useOffice } from "../api/office";
 import { Pagination } from "../components/Pagination";
 import { dateLabel, Input, Problem } from "../components/ui";
 
@@ -81,7 +81,7 @@ const istanbulOffset = new Intl.DateTimeFormat("en", {
 });
 
 export function JobDetail() {
-  const { token, canWrite, canManageTransport } = useOffice();
+  const { token, canWrite, canManageTransport, user } = useOffice();
   const { id } = useParams();
   const validId = /^\d+$/.test(id ?? "");
   const job = useQuery({
@@ -96,8 +96,11 @@ export function JobDetail() {
     <div className="page-heading">
       <div><h1>{record?.job_number ?? "Sefer"}</h1>
         {record && <p role="status"><JobStatus status={record.execution_status} /></p>}</div>
-      {record?.execution_status === "DRAFT" && canWrite &&
-        <Link className="button primary" to={`/irsaliyeler/taslak/${record.id}`}>Taslağı düzenle</Link>}
+      {record && <div className="heading-actions">
+        {canReadExpenses(user.role) && <Link className="button" to={`/giderler?job_id=${record.id}`}>Sefer giderleri</Link>}
+        {record.execution_status === "DRAFT" && canWrite &&
+          <Link className="button primary" to={`/irsaliyeler/taslak/${record.id}`}>Taslağı düzenle</Link>}
+      </div>}
     </div>
     {!validId && <p>Sefer bulunamadı.</p>}
     {validId && job.isPending && <p role="status">Sefer yükleniyor…</p>}
