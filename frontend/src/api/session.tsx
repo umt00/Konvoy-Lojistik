@@ -7,6 +7,7 @@ const storageKey = "konvoy.session";
 const context = createContext<{
   session: Session | null;
   signIn: (data: Schema["LoginAuthenticated"]) => void;
+  clearLocalSession: () => void;
   signOut: () => Promise<void>;
 } | null>(null);
 
@@ -80,12 +81,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [session, cache]);
 
+  function clearLocalSession() {
+    cache.clear();
+    setSession(null);
+  }
+
   return <context.Provider value={{
     session,
     signIn(data) {
       cache.clear();
       setSession({ access_token: data.access_token, expiresAt: Date.now() + data.expires_in * 1000 });
     },
+    clearLocalSession,
     async signOut() {
       if (!session) return;
       try {
@@ -93,8 +100,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         if (!(error instanceof ApiError && error.status === 401)) throw error;
       }
-      cache.clear();
-      setSession(null);
+      clearLocalSession();
     },
   }}>{children}</context.Provider>;
 }

@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Truck } from "lucide-react";
-import { Navigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { api, type Schema } from "../api/client";
 import { useSession } from "../api/session";
+import { LoginPanel } from "../components/LoginPanel";
 import { Input, Problem } from "../components/ui";
 
 export function Login() {
+  const { state } = useLocation();
   const { session, signIn } = useSession();
   const [challenge, setChallenge] = useState<Schema["MfaRequired"]>();
   const [error, setError] = useState<unknown>();
@@ -65,11 +67,10 @@ export function Login() {
     }
   }
 
-  return <main className="login-layout">
-    <div className="login-brand"><Truck size={20} /><span>KONVOY</span></div>
-    <section className="login-panel">
+  return <LoginPanel>
       <h1>{challenge ? "E-postanızı doğrulayın" : "Oturum açın"}</h1>
       {challenge && <p className="muted">{challenge.masked_email} adresine gelen 6 haneli kodu girin.</p>}
+      {!challenge && state?.passwordSet && <p className="muted" role="status">Parolanız belirlendi. Şimdi giriş yapabilirsiniz.</p>}
       <Problem error={error} />
       <form className="form-stack" onSubmit={submit} key={challenge ? "code" : "credentials"}>
         {challenge
@@ -85,8 +86,8 @@ export function Login() {
         <ResendButton clock={clock} nextResend={nextResend} onTick={setClock} busy={busy} resend={resend} />
       </div>}
       {notice && <p className="muted" role="status">{notice}</p>}
-    </section>
-  </main>;
+      {!challenge && <div className="login-actions"><Link className="text-button" to="/parolami-unuttum">Parolamı unuttum</Link></div>}
+  </LoginPanel>;
 }
 
 function ResendButton({ clock, nextResend, onTick, busy, resend }: {
