@@ -67,6 +67,9 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+# Alt sınır (TEST-02). Ölçülen: %98,1 (satır + dal, 6 Aralık 2026 tam koşu). Bir puan pay bırakıldı.
+# Yalnız `--cov` ile TAM koşuda anlamlıdır; parça koşularda --cov kullanmayın.
+fail_under = 97
 
 [[tool.mypy.overrides]]
 module = "pyodbc"
