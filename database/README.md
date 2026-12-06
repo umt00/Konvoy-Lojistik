@@ -39,6 +39,7 @@ docker compose exec db bash -c '/opt/mssql-tools18/bin/sqlcmd -C -I -S localhost
 
 Beklenen: **19 tablo** (`schema_migrations` dahil), 53 yabancı anahtar.
 Bağlantı bilgisi (DBeaver / Azure Data Studio): `localhost,1433`, kullanıcı `sa`, şifre `.env`, veritabanı `ftl`, "Trust server certificate" açık.
+Veritabanı portu yalnızca **bu bilgisayara** (`127.0.0.1`) açıktır; ağdaki başkaları bağlanamaz. Ekiple ortak kullanım için veritabanını ağa açma, ortak API'yi kullan.
 
 > **Tablolar boş mu görünüyor?** Şirket duvarı (RLS, migration 018/019) açıktır: "hangi şirket adına"
 > etiketi olmayan bağlantı şirket tablolarında hiçbir satır görmez (`sa` dahil). Sorgudan önce:
