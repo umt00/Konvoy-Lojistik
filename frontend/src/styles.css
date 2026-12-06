@@ -241,3 +241,16 @@ td small { display: block; color: var(--muted); }
 .ledger-notice { margin-bottom: 14px; padding: 10px 14px; border: 1px solid #c6ddd0; border-radius: 8px; color: #266553; background: #e7f1eb; }
 .ledger-filters .field:first-child { width: auto; }
 .ledger-filters .text-button { align-self: center; }
+
+.card-tabs { overflow-x: auto; }
+.card-tabs a { white-space: nowrap; }
+.card-create { margin-left: auto; }
+.card-page { max-width: 960px; }
+.card-page h2 { font-size: 25px; letter-spacing: -.025em; }
+.card-editor, .card-detail { max-width: 830px; }
+.card-wide { grid-column: 1 / -1; }
+.card-checks { display: flex; flex-wrap: wrap; column-gap: 15px; }
+.card-checks legend { color: var(--muted); font-size: 12px; font-weight: 650; }
+@media (max-width: 470px) {
+  .card-tabs { gap: 14px; }
+}

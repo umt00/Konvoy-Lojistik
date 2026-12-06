@@ -17,6 +17,7 @@ export function useOffice() {
   const office = useOutletContext<{ token: string; user: Schema["UserOut"] }>();
   return {
     ...office,
+    canWriteCards: ["ADMIN", "OPERATOR"].includes(office.user.role),
     canWriteLedger: ["ADMIN", "FINANCE"].includes(office.user.role),
     canWriteInvoices: ["ADMIN", "FINANCE"].includes(office.user.role),
     canWriteExpenses: ["ADMIN", "OPERATOR"].includes(office.user.role),
