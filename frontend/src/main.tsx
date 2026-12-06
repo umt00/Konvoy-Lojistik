@@ -1,11 +1,10 @@
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from "react-router-dom";
-import { BookOpen, FileCheck2, FileText, FolderOpen, Gauge, LogOut, ReceiptText, Settings, Truck } from "lucide-react";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { api, ApiError, type Schema } from "./api/client";
-import { canReadExpenses, canReadInvoices, canReadLedger } from "./api/office";
 import { SessionProvider, useSession } from "./api/session";
+import { OfficeTopbar } from "./components/OfficeTopbar";
 import { Problem } from "./components/ui";
 import { Users } from "./admin/Users";
 import { Audit } from "./admin/Audit";
@@ -43,33 +42,11 @@ function Office() {
   if (!token) return <Navigate to="/giris" replace />;
 
   return <>
-    <header className="topbar">
-      <NavLink to="/" className="wordmark" aria-label="Konvoy panosu">KONVOY</NavLink>
-      <nav aria-label="Ana menü">
-        <NavLink to="/" end><Gauge size={16} /> Pano</NavLink>
-        <NavLink to="/irsaliyeler"><FileText size={16} /> İrsaliyeler</NavLink>
-        <NavLink to="/seferler"><Truck size={16} /> Seferler</NavLink>
-        {account.data && canReadExpenses(account.data.role) && <NavLink to="/giderler"><ReceiptText size={16} /> Giderler</NavLink>}
-        {account.data && canReadInvoices(account.data.role) && <NavLink to="/faturalar"><FileCheck2 size={16} /> Faturalar</NavLink>}
-        {account.data && canReadLedger(account.data.role) && <NavLink to="/cariler"><BookOpen size={16} /> Cariler</NavLink>}
-        <NavLink to="/kartlar"><FolderOpen size={16} /> Kartlar</NavLink>
-        {account.data?.role === "ADMIN" && <details className="admin-menu">
-          <summary><Settings size={16} /> Yönetim</summary>
-          <div className="panel admin-dropdown">
-            <NavLink to="/kullanicilar" onClick={event => event.currentTarget.closest("details")?.removeAttribute("open")}>Kullanıcılar</NavLink>
-            <NavLink to="/denetim" onClick={event => event.currentTarget.closest("details")?.removeAttribute("open")}>Denetim kayıtları</NavLink>
-          </div>
-        </details>}
-      </nav>
-      <div className="profile">
-        {account.data && <span>{account.data.full_name}</span>}
-        <button className="icon-button" title="Tüm cihazlardan çıkış yap" aria-label="Tüm cihazlardan çıkış yap" disabled={leaving} onClick={async () => {
-          setLeaving(true);
-          setLogoutError(undefined);
-          try { await signOut(); } catch (error) { setLogoutError(error); } finally { setLeaving(false); }
-        }}><LogOut size={17} /></button>
-      </div>
-    </header>
+    <OfficeTopbar user={account.data} leaving={leaving} onLogout={async () => {
+      setLeaving(true);
+      setLogoutError(undefined);
+      try { await signOut(); } catch (error) { setLogoutError(error); } finally { setLeaving(false); }
+    }} />
     <main className="workspace">
       <Problem error={logoutError} />
       {account.isPending && <p role="status">Oturum doğrulanıyor…</p>}
