@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, FileText, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, FileText, Plus, Printer } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, queryString, type Schema } from "../api/client";
 import { useOffice } from "../api/office";
@@ -79,7 +79,7 @@ export function Notes() {
 }
 
 export function NoteDetail() {
-  const { token } = useOffice();
+  const { token, canWrite } = useOffice();
   const { id } = useParams();
   const note = useQuery({
     queryKey: ["note", id],
@@ -92,7 +92,9 @@ export function NoteDetail() {
     <Link className="back-link" to="/irsaliyeler"><ArrowLeft size={16} /> İrsaliyeler</Link>
     <div className="page-heading"><div><h1>{note.data?.document_number ?? "İrsaliye"}</h1>
       {note.data && <p>{dateLabel(note.data.issue_date)} · {note.data.status === "ISSUED" ? "Düzenlendi" : "İptal"}</p>}
-    </div></div>
+    </div>
+      {canWrite && record?.status === "ISSUED" && <Link className="button primary" to={`/print/notes/${id}`}><Printer size={16} /> Matbu baskı</Link>}
+    </div>
     {!/^\d+$/.test(id ?? "") && <p>İrsaliye bulunamadı.</p>}
     {note.isFetching && !note.data && <p role="status">İrsaliye yükleniyor…</p>}
     <Problem error={note.error} retry={() => void note.refetch()} />

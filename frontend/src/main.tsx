@@ -9,6 +9,7 @@ import { Problem } from "./components/ui";
 import { Login } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
 import { NoteDetail, Notes } from "./pages/Notes";
+import { PrintNote } from "./print/PrintNote";
 import { JobForm } from "./pages/JobForm";
 import "./styles.css";
 
@@ -62,6 +63,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/giris" element={<Login />} />
           <Route element={<Office />}>
             <Route index element={<Dashboard />} />
+            <Route path="print/notes/:id" element={<PrintNote />} />
             <Route path="irsaliyeler" element={<Notes />} />
             <Route path="irsaliyeler/yeni" element={<JobForm />} />
             <Route path="irsaliyeler/taslak/:id" element={<JobForm />} />
