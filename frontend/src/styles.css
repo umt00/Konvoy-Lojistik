@@ -219,3 +219,19 @@ td small { display: block; color: var(--muted); }
   .topbar nav a { min-height: 40px; }
   .topbar .profile { grid-row: 1; grid-column: 2; }
 }
+
+.billing-checkbox { appearance: auto; accent-color: var(--action); width: 16px; height: 16px; }
+.billing-workspace .tabs { overflow-x: auto; }
+.billing-workspace .tabs a { white-space: nowrap; }
+.ready-filters .field:first-child { width: min(100%, 210px); }
+.pending-info { color: #76541e; background: #fbf6e8; }
+.billing-selection { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; color: var(--muted); }
+.billing-selection > span { margin-right: auto; }
+.billing-inline-form { display: grid; gap: 12px; padding: 16px; border-top: 1px solid var(--border); }
+.billing-inline-form fieldset { min-width: 0; }
+.invoice-info h2 { margin-bottom: 12px; }
+.invoice-actions { margin-top: 14px; max-width: 560px; }
+@media (max-width: 470px) {
+  .topbar nav { overflow-x: auto; }
+  .topbar nav a svg { display: none; }
+}

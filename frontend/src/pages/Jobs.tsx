@@ -152,6 +152,7 @@ function DeliveryForm({ job, token }: { job: Job; token: string }) {
       cache.setQueryData(key, data);
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["jobs"] }),
+        cache.invalidateQueries({ queryKey: ["invoice-ready"] }),
         cache.invalidateQueries({ queryKey: ["dashboard"] }),
       ]);
     } catch (error) {
@@ -160,6 +161,7 @@ function DeliveryForm({ job, token }: { job: Job; token: string }) {
       if (!(error instanceof ApiError) || error.status === 409 || error.status >= 500) {
         void cache.invalidateQueries({ queryKey: key });
         void cache.invalidateQueries({ queryKey: ["jobs"] });
+        void cache.invalidateQueries({ queryKey: ["invoice-ready"] });
         void cache.invalidateQueries({ queryKey: ["dashboard"] });
       }
     } finally {

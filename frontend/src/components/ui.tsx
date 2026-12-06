@@ -47,3 +47,13 @@ const dateFormatter = new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium", ti
 const currencyFormatter = new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY" });
 export const dateLabel = (date: string | null) => date ? dateFormatter.format(new Date(date.slice(0, 10) + "T00:00:00Z")) : "—";
 export const moneyLabel = (amount: string) => currencyFormatter.format(amount as `${number}`);
+
+
+const istanbulDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
+export function todayInIstanbul() {
+  const parts = istanbulDate.formatToParts(new Date());
+  return ["year", "month", "day"].map(type => parts.find(part => part.type === type)?.value).join("-");
+}

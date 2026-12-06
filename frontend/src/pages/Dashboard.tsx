@@ -2,11 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ArrowRight, FileText, Plus, Truck } from "lucide-react";
 import { api, type Schema } from "../api/client";
-import { useOffice } from "../api/office";
+import { canReadInvoices, useOffice } from "../api/office";
 import { moneyLabel, Problem } from "../components/ui";
 
 export function Dashboard() {
-  const { token, canWrite } = useOffice();
+  const { token, canWrite, user } = useOffice();
   const summary = useQuery({
     queryKey: ["dashboard"],
     queryFn: ({ signal }) => api<Schema["DashboardSummary"]>("/dashboard", { token, signal }).then(r => r.data),
@@ -28,7 +28,7 @@ export function Dashboard() {
           <div><dt><Link to="/seferler?status=DISPATCHED">Sevk edilen <ArrowRight size={13} /></Link></dt><dd>{data.jobs.dispatched}</dd></div>
           <div><dt><Link to="/seferler?status=DELIVERED">Dönemde teslim edilen <ArrowRight size={13} /></Link></dt><dd>{data.jobs.delivered_in_period}</dd></div>
         </>}
-        {data.unbilled && <div><dt>Faturaya hazır sefer</dt><dd>{data.unbilled.ready_count}</dd></div>}
+        {data.unbilled && <div><dt>{canReadInvoices(user.role) ? <Link to="/faturalar">Faturaya hazır sefer <ArrowRight size={13} /></Link> : "Faturaya hazır sefer"}</dt><dd>{data.unbilled.ready_count}</dd></div>}
         {data.debtors && <div><dt>Toplam açık alacak</dt><dd>{moneyLabel(data.debtors.total_receivable)}</dd></div>}
       </dl>
       <section className="panel queue">

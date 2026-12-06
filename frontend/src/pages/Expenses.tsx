@@ -6,7 +6,7 @@ import { api, ApiError, queryString, type Schema } from "../api/client";
 import { canReadExpenses, useOffice } from "../api/office";
 import { ExpenseReference } from "../components/ExpenseReference";
 import { Pagination } from "../components/Pagination";
-import { dateLabel, Input, moneyLabel, Problem, SelectField } from "../components/ui";
+import { dateLabel, Input, moneyLabel, Problem, SelectField, todayInIstanbul } from "../components/ui";
 
 type Expense = Schema["ExpenseOut"];
 const categories = {
@@ -16,9 +16,7 @@ const categories = {
 const pageSize = 25;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const idPattern = /^[1-9]\d*$/;
-const istanbulDay = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Europe/Istanbul", year: "numeric", month: "2-digit", day: "2-digit",
-});
+
 
 export function Expenses() {
   const { token, user, canWriteExpenses } = useOffice();
@@ -108,7 +106,7 @@ export function ExpenseForm() {
   const pending = useRef(false);
   const navigate = useNavigate();
   const cache = useQueryClient();
-  const today = istanbulDay.format(new Date());
+  const today = todayInIstanbul();
 
   if (!canWriteExpenses) return <Navigate to="/giderler" replace />;
 
