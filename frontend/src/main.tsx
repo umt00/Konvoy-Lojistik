@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from "react-router-dom";
-import { FileText, Gauge, LogOut } from "lucide-react";
+import { FileText, Gauge, LogOut, Truck } from "lucide-react";
 import { useState } from "react";
 import { api, ApiError, type Schema } from "./api/client";
 import { SessionProvider, useSession } from "./api/session";
@@ -10,6 +10,7 @@ import { Login } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
 import { NoteDetail, Notes } from "./pages/Notes";
 import { PrintNote } from "./print/PrintNote";
+import { JobDetail, Jobs } from "./pages/Jobs";
 import { JobForm } from "./pages/JobForm";
 import "./styles.css";
 
@@ -36,6 +37,7 @@ function Office() {
       <nav aria-label="Ana menü">
         <NavLink to="/" end><Gauge size={16} /> Pano</NavLink>
         <NavLink to="/irsaliyeler"><FileText size={16} /> İrsaliyeler</NavLink>
+        <NavLink to="/seferler"><Truck size={16} /> Seferler</NavLink>
       </nav>
       <div className="profile">
         {account.data && <span>{account.data.full_name}</span>}
@@ -64,6 +66,8 @@ createRoot(document.getElementById("root")!).render(
           <Route element={<Office />}>
             <Route index element={<Dashboard />} />
             <Route path="print/notes/:id" element={<PrintNote />} />
+            <Route path="seferler" element={<Jobs />} />
+            <Route path="seferler/:id" element={<JobDetail />} />
             <Route path="irsaliyeler" element={<Notes />} />
             <Route path="irsaliyeler/yeni" element={<JobForm />} />
             <Route path="irsaliyeler/taslak/:id" element={<JobForm />} />

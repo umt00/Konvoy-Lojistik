@@ -88,6 +88,7 @@ function PrintWorkspace({ note, token, canCancel }: { note: Schema["NoteDetail"]
     await Promise.all([
       cache.invalidateQueries({ queryKey: ["note", String(note.id)] }),
       cache.invalidateQueries({ queryKey: ["notes"] }),
+      cache.invalidateQueries({ queryKey: ["jobs"] }),
       cache.invalidateQueries({ queryKey: ["dashboard"] }),
     ]);
   }

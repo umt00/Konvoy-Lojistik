@@ -24,9 +24,9 @@ export function Dashboard() {
     {data && <>
       <dl className="metrics">
         {data.jobs && <>
-          <div><dt>Taslak sefer</dt><dd>{data.jobs.draft}</dd></div>
-          <div><dt>Sevk edilen</dt><dd>{data.jobs.dispatched}</dd></div>
-          <div><dt>Dönemde teslim edilen</dt><dd>{data.jobs.delivered_in_period}</dd></div>
+          <div><dt><Link to="/seferler?status=DRAFT">Taslak sefer <ArrowRight size={13} /></Link></dt><dd>{data.jobs.draft}</dd></div>
+          <div><dt><Link to="/seferler?status=DISPATCHED">Sevk edilen <ArrowRight size={13} /></Link></dt><dd>{data.jobs.dispatched}</dd></div>
+          <div><dt><Link to="/seferler?status=DELIVERED">Dönemde teslim edilen <ArrowRight size={13} /></Link></dt><dd>{data.jobs.delivered_in_period}</dd></div>
         </>}
         {data.unbilled && <div><dt>Faturaya hazır sefer</dt><dd>{data.unbilled.ready_count}</dd></div>}
         {data.debtors && <div><dt>Toplam açık alacak</dt><dd>{moneyLabel(data.debtors.total_receivable)}</dd></div>}
@@ -34,7 +34,7 @@ export function Dashboard() {
       <section className="panel queue">
         <h2>Operasyon</h2>
         <Link to="/irsaliyeler"><FileText size={19} /><span>İrsaliye kayıtları</span><ArrowRight size={16} /></Link>
-        <Link to="/irsaliyeler?view=drafts"><Truck size={19} /><span>Taslak seferler</span><ArrowRight size={16} /></Link>
+        <Link to="/seferler?status=DISPATCHED"><Truck size={19} /><span>Teslimat bekleyen seferler</span><ArrowRight size={16} /></Link>
       </section>
     </>}
   </>;

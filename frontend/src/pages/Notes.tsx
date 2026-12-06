@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, FileText, Plus, Printer } from "lucide-react";
+import { ArrowLeft, FileText, Plus, Printer } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, queryString, type Schema } from "../api/client";
 import { useOffice } from "../api/office";
+import { Pagination } from "../components/Pagination";
 import { dateLabel, Input, Problem, SelectField } from "../components/ui";
 
 const pageSize = 25;
@@ -67,12 +68,8 @@ export function Notes() {
           </table>
         </div>
         {!query.data.data.length && <div className="empty"><FileText size={20} />{q || status ? "Filtrelere uyan kayıt bulunamadı." : "Bu görünümde henüz kayıt yok."}</div>}
-        <div className="pagination">
-          <span>{query.data.meta?.total ?? query.data.data.length} kayıt</span>
-          <button className="icon-button" aria-label="Önceki sayfa" disabled={page <= 1} onClick={() => setParams({ ...Object.fromEntries(params), page: String(page - 1) })}><ArrowLeft size={16} /></button>
-          <span>{page}. sayfa</span>
-          <button className="icon-button" aria-label="Sonraki sayfa" disabled={page >= 10_000 || page * pageSize >= (query.data.meta?.total ?? 0)} onClick={() => setParams({ ...Object.fromEntries(params), page: String(page + 1) })}><ArrowRight size={16} /></button>
-        </div>
+        <Pagination page={page} pageSize={pageSize} total={query.data.meta?.total ?? query.data.data.length}
+          onPage={next => setParams({ ...Object.fromEntries(params), page: String(next) })} />
       </>}
     </section>
   </>;
@@ -100,12 +97,12 @@ export function NoteDetail() {
     <Problem error={note.error} retry={() => void note.refetch()} />
     {record && snapshot && <section className="panel form-section"><h2>Belge bilgileri</h2>
       <dl className="detail-grid">
-        {[
-          ["Sefer no", record.job_number], ["Günlük sıra", record.daily_sequence], ["Gönderen", snapshot.shipper_title],
+        {([
+          ["Sefer no", <Link className="inline-link" to={`/seferler/${record.job_id}`}>{record.job_number}</Link>], ["Günlük sıra", record.daily_sequence], ["Gönderen", snapshot.shipper_title],
           ["Alıcı", snapshot.receiver_title], ["Çıkış", snapshot.origin], ["Varış", snapshot.destination],
           ["Araç", snapshot.vehicle_plate], ["Şoför", snapshot.driver_name],
           ["Malın cinsi", snapshot.cargo_description], ["Miktar", `${snapshot.quantity} ${units[snapshot.unit]}`],
-        ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
     </section>}
   </>;

@@ -185,3 +185,20 @@ td small { display: block; color: var(--muted); }
   .metrics > div { padding: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .field label { transition: none; } }
+
+.inline-link, .metrics dt a { color: var(--action); font-weight: 650; }
+.inline-link:hover, .metrics dt a:hover { text-decoration: underline; }
+.metrics dt a { display: inline-flex; gap: 5px; align-items: center; }
+.status.dispatched { background: #e6edef; color: #375b68; }
+.job-tabs { overflow-x: auto; }
+.job-tabs a { white-space: nowrap; }
+.job-details { display: grid; gap: 14px; max-width: 920px; }
+.delivery-panel { max-width: 500px; }
+.delivery-form { display: grid; gap: 10px; }
+.delivery-form .muted { margin: 0; }
+.field input[type="datetime-local"] + label { transform: translateY(-8px) scale(.78); }
+@media (max-width: 380px) {
+  .topbar { gap: 11px; padding-inline: 10px; }
+  .topbar nav { gap: 10px; }
+  .topbar nav a svg { display: none; }
+}

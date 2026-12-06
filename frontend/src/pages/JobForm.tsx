@@ -163,6 +163,7 @@ function DraftEditor({ job, token, refresh }: { job?: Schema["JobOut"]; token: s
       }
     } finally {
       void cache.invalidateQueries({ queryKey: ["notes"] });
+      void cache.invalidateQueries({ queryKey: ["jobs"] });
       void cache.invalidateQueries({ queryKey: ["dashboard"] });
       if (issue) void cache.invalidateQueries({ queryKey: ["active-series"] });
     }
