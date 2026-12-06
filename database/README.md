@@ -38,8 +38,10 @@ docker compose exec db bash -c '/opt/mssql-tools18/bin/sqlcmd -C -I -S localhost
 ```
 
 Beklenen: **19 tablo** (`schema_migrations` dahil), 53 yabancı anahtar.
-Bağlantı bilgisi (DBeaver / Azure Data Studio): `localhost,1433`, kullanıcı `sa`, şifre `.env`, veritabanı `ftl`, "Trust server certificate" açık.
-Veritabanı portu yalnızca **bu bilgisayara** (`127.0.0.1`) açıktır; ağdaki başkaları bağlanamaz. Ekiple ortak kullanım için veritabanını ağa açma, ortak API'yi kullan.
+Bağlantı bilgisi (DBeaver / Azure Data Studio): `127.0.0.1,1433`, kullanıcı `sa`, şifre `.env`, veritabanı `ftl`, "Trust server certificate" açık.
+Veritabanı portu yalnızca **bu bilgisayara** (`127.0.0.1`) açıktır; ağdaki başkaları bağlanamaz.
+Bağlantı adresinde `localhost` değil **`127.0.0.1`** yazın: macOS'ta ODBC Driver 18, `localhost` adıyla bu porta
+bağlanırken zaman aşımına düşüyor (`HYT00 Login timeout expired`). Ekiple ortak kullanım için veritabanını ağa açma, ortak API'yi kullan.
 
 ## Sık karşılaşılan sorunlar
 
@@ -72,7 +74,7 @@ Betikler (`migrate.py`, `generate_erd.py`) bağlantıyı şu sırayla bulur: ort
 |---|---|---|
 | `DATABASE_URL` | Tek satırlık adres (backend ile aynı). Varsa host/port/kullanıcı buradan okunur | yok |
 | `MSSQL_SA_PASSWORD` | `DATABASE_URL` yoksa zorunlu: sunucu şifresi | yok |
-| `MSSQL_HOST`, `MSSQL_PORT`, `MSSQL_DB`, `MSSQL_USER` | Sunucu, port, veritabanı, kullanıcı | `localhost`, `1433`, `ftl`, `sa` |
+| `MSSQL_HOST`, `MSSQL_PORT`, `MSSQL_DB`, `MSSQL_USER` | Sunucu, port, veritabanı, kullanıcı | `127.0.0.1`, `1433`, `ftl`, `sa` |
 | `MSSQL_TRUST_SERVER_CERT` | Self-signed sertifikaya güven (yalnız yerel!) | `no` (güvenli) |
 | `MSSQL_ODBC_DRIVER` | ODBC sürücü adı | `ODBC Driver 18 for SQL Server` |
 | `MSSQL_COLLATION` | Yalnız veritabanı oluşturulurken | `Turkish_100_CI_AS` |
