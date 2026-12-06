@@ -1,10 +1,10 @@
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from "react-router-dom";
-import { FileCheck2, FileText, Gauge, LogOut, ReceiptText, Truck } from "lucide-react";
+import { BookOpen, FileCheck2, FileText, Gauge, LogOut, ReceiptText, Truck } from "lucide-react";
 import { useState } from "react";
 import { api, ApiError, type Schema } from "./api/client";
-import { canReadExpenses, canReadInvoices } from "./api/office";
+import { canReadExpenses, canReadInvoices, canReadLedger } from "./api/office";
 import { SessionProvider, useSession } from "./api/session";
 import { Problem } from "./components/ui";
 import { Login } from "./pages/Login";
@@ -15,6 +15,8 @@ import { JobDetail, Jobs } from "./pages/Jobs";
 import { ExpenseDetail, ExpenseForm, Expenses } from "./pages/Expenses";
 import { Invoices } from "./invoices/Invoices";
 import { InvoiceDetail } from "./invoices/InvoiceDetail";
+import { Balances } from "./ledger/Balances";
+import { Statement } from "./ledger/Statement";
 import { JobForm } from "./pages/JobForm";
 import "./styles.css";
 
@@ -44,6 +46,7 @@ function Office() {
         <NavLink to="/seferler"><Truck size={16} /> Seferler</NavLink>
         {account.data && canReadExpenses(account.data.role) && <NavLink to="/giderler"><ReceiptText size={16} /> Giderler</NavLink>}
         {account.data && canReadInvoices(account.data.role) && <NavLink to="/faturalar"><FileCheck2 size={16} /> Faturalar</NavLink>}
+        {account.data && canReadLedger(account.data.role) && <NavLink to="/cariler"><BookOpen size={16} /> Cariler</NavLink>}
       </nav>
       <div className="profile">
         {account.data && <span>{account.data.full_name}</span>}
@@ -72,6 +75,8 @@ createRoot(document.getElementById("root")!).render(
           <Route element={<Office />}>
             <Route index element={<Dashboard />} />
             <Route path="print/notes/:id" element={<PrintNote />} />
+            <Route path="cariler" element={<Balances />} />
+            <Route path="cariler/:id" element={<Statement />} />
             <Route path="faturalar" element={<Invoices />} />
             <Route path="faturalar/:id" element={<InvoiceDetail />} />
             <Route path="giderler" element={<Expenses />} />

@@ -3,15 +3,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { api, ApiError, type Schema } from "../api/client";
-import { canReadInvoices, useOffice } from "../api/office";
+import { canReadInvoices, canReadLedger, useOffice } from "../api/office";
 import { dateLabel, Input, moneyLabel, Problem } from "../components/ui";
 import { billingUnits, refreshBilling } from "./billing";
+import { refreshLedger } from "../ledger/ledger";
 import { InvoiceStatus } from "./Invoices";
 
 type Record = Schema["InvoiceDetail"];
 
 export function InvoiceDetail() {
-  const { user, token, canWriteInvoices } = useOffice();
+  const { user, token, canWriteInvoices, canWriteLedger } = useOffice();
   const { id } = useParams();
   const valid = /^[1-9]\d*$/.test(id ?? "");
   const query = useQuery({
@@ -26,7 +27,13 @@ export function InvoiceDetail() {
     <Link className="back-link" to="/faturalar?view=records"><ArrowLeft size={16} /> Faturalar</Link>
     <div className="page-heading"><div><h1>{invoice?.invoice_number ?? "Fatura detayı"}</h1>
       {invoice && <p role="status">{invoice.customer_name ?? "Müşteri"} · {dateLabel(invoice.invoice_date)} · <InvoiceStatus status={invoice.status} /></p>}
-    </div></div>
+    </div>
+      {invoice && canReadLedger(user.role) && <div className="heading-actions">
+        <Link className="button" to={`/cariler/${invoice.customer_id}`}>Cari ekstre</Link>
+        {invoice.status === "ISSUED" && canWriteLedger &&
+          <Link className="button primary" to={`/cariler/${invoice.customer_id}?invoice=${invoice.id}`}>Tahsilat kaydet</Link>}
+      </div>}
+    </div>
     {!valid && <p>Fatura bulunamadı.</p>}
     {valid && query.isPending && <p role="status">Fatura yükleniyor…</p>}
     <Problem error={query.error} retry={() => void query.refetch()} />
@@ -83,12 +90,14 @@ function InvoiceActions({ invoice, token }: { invoice: Record; token: string }) 
       await cache.cancelQueries({ queryKey: key });
       cache.setQueryData(key, data);
       refreshBilling(cache);
+      refreshLedger(cache, data.customer_id);
       setAction(undefined);
     },
     onError: error => {
       if (!(error instanceof ApiError) || error.status === 409 || error.status >= 500) {
         void cache.invalidateQueries({ queryKey: ["invoice", String(invoice.id)] });
         refreshBilling(cache);
+        refreshLedger(cache, invoice.customer_id);
       }
     },
   });

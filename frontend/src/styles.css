@@ -235,3 +235,9 @@ td small { display: block; color: var(--muted); }
   .topbar nav { overflow-x: auto; }
   .topbar nav a svg { display: none; }
 }
+
+.ledger-entry { max-width: 900px; margin-bottom: 16px; }
+.ledger-entry > .muted { margin-bottom: 12px; }
+.ledger-notice { margin-bottom: 14px; padding: 10px 14px; border: 1px solid #c6ddd0; border-radius: 8px; color: #266553; background: #e7f1eb; }
+.ledger-filters .field:first-child { width: auto; }
+.ledger-filters .text-button { align-self: center; }
