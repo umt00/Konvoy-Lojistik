@@ -32,3 +32,10 @@ from scripts.migrate import ENV_FILE, read_env_file
 _test_url = os.environ.get("TEST_DATABASE_URL") or read_env_file(ENV_FILE).get("TEST_DATABASE_URL")
 if _test_url:
     os.environ["DATABASE_URL"] = _test_url
+elif not (os.environ.get("DATABASE_URL") or read_env_file(ENV_FILE).get("DATABASE_URL")):
+    # .env'siz makine (temiz klon, CI'ın hızlı aşaması): birim testleri uygulamayı kurabilsin diye
+    # ulaşılamayan bir yer tutucu. Entegrasyon testleri buna bağlanamaz ve atlanır.
+    os.environ["DATABASE_URL"] = (
+        "mssql+pyodbc://unset:unset@127.0.0.1:1/konvoy_unset_test"
+        "?driver=ODBC+Driver+18+for+SQL+Server"
+    )
