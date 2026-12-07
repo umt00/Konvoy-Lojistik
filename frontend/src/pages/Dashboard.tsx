@@ -14,7 +14,7 @@ export function Dashboard() {
   const { token, canWrite, user } = useOffice();
   const summary = useQuery({
     queryKey: ["dashboard"],
-    queryFn: ({ signal }) => api<Schema["DashboardSummary"]>("/dashboard", { token, signal }).then(r => r.data),
+    queryFn: ({ signal }) => api<Schema["DashboardSummary"]>("/dashboard/summary", { token, signal }).then(r => r.data),
   });
   const data = summary.data;
   const jobs = data?.jobs;

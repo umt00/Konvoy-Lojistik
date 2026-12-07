@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   })));
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
-    const data = path === "/api/v1/auth/me" ? user : path === "/api/v1/dashboard" ? dashboard : [];
+    const data = path === "/api/v1/auth/me" ? user : path === "/api/v1/dashboard/summary" ? dashboard : [];
     await route.fulfill({ json: { success: true, data, meta: { total: 0 } } });
   });
 });
