@@ -146,6 +146,14 @@ class PrintData(BaseModel):
     snapshot: NoteSnapshot
 
 
+class ConfirmPrintRequest(BaseModel):
+    """Operatörün onayladığı baskı isteğinin sayaç değeri."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    print_count: int = Field(ge=1)
+
+
 class CancelNoteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

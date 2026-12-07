@@ -1,0 +1,34 @@
+.print-workspace { display: grid; gap: 14px; max-width: 920px; }
+.print-controls strong { font-variant-numeric: tabular-nums; }
+.print-button, .print-outcome { margin-top: 16px; }
+.print-outcome { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.print-outcome h2, .print-outcome p { flex-basis: 100%; }
+.button.danger { color: #fff; background: var(--danger); border-color: var(--danger); }
+.button.danger:hover:not(:disabled) { background: #812b24; }
+.calibration-form { margin-top: 12px; display: grid; gap: 10px; grid-template-columns: minmax(140px, 2fr) repeat(2, minmax(110px, 1fr)) auto; }
+.calibration-form input[type="number"] + label { transform: translateY(-8px) scale(.78); }
+.print-preview { padding: 16px; }
+.print-preview h2 { margin-bottom: 12px; }
+.print-preview-scroll { overflow: auto; max-height: 65vh; background: var(--subtle); padding: 12px; }
+.matbu-sheet { position: relative; width: 210mm; height: 297mm; overflow: hidden; background: #fff; color: #000; font: 8pt/1.2 Arial, sans-serif; }
+.matbu-offset { position: absolute; inset: 0; transform: translate(var(--offset-x), var(--offset-y)); }
+.matbu-value { position: absolute; white-space: pre-wrap; overflow-wrap: anywhere; }
+.matbu-small { font-size: 7pt; }
+#matbu-print-root { display: none; }
+
+@media (max-width: 680px) {
+  .calibration-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 420px) {
+  .calibration-form { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  @page { size: A4 portrait; margin: 0; }
+  body:has(#matbu-print-root) { margin: 0; min-width: 0; background: #fff; }
+  body:has(#matbu-print-root) > #root { display: none; }
+  #matbu-print-root { display: block; }
+  #matbu-print-root .matbu-sheet { height: 296.9mm; }
+}
+@media print {
+  .print-preview { display: none; }
+}

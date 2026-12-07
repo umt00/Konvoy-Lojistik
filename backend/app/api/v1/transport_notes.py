@@ -23,7 +23,9 @@ from app.core.middleware import request_id_of
 from app.repositories.transport_note_repository import NoteFilter
 from app.schemas.transport_note import (
     CancelNoteRequest,
+    ConfirmPrintRequest,
     NoteDetail,
+    NoteEventOut,
     NoteOut,
     NoteStatus,
     NoteSummary,
@@ -49,12 +51,15 @@ def list_notes(
     ] = None,
     to_date: Annotated[date | None, Query(alias="to", description="Düzenleme tarihi <=")] = None,
     q: SearchText = None,
+    job_id: Annotated[int | None, Query(ge=1, description="Bağlı sefer numarası.")] = None,
     page: Page = 1,
     page_size: PageSize = 50,
 ) -> Envelope[list[NoteSummary]]:
     """En yeni belge en üstte. İptal edilenler de listelenir (numara boşluğu açıklanabilsin).
     `q`: belge no, sefer no, gönderen/alıcı unvanı ya da plaka."""
-    criteria = NoteFilter(status=status, issued_from=from_date, issued_to=to_date, q=q)
+    criteria = NoteFilter(
+        status=status, issued_from=from_date, issued_to=to_date, q=q, job_id=job_id
+    )
     items, total = service.search(ctx, criteria, page=page, page_size=page_size)
     return paged(items, request, page=page, page_size=page_size, total=total)
 
@@ -84,6 +89,22 @@ def print_note(
     Veri yalnızca belge snapshot'ından gelir; kartlar değişse de baskı aynıdır. İptal edilmiş
     belge basılamaz (`409`). Sayaç, yanıt dönmeden ÖNCE commit edilir."""
     return ok(service.print_note(ctx, note_id), request_id_of(request))
+
+
+@router.post(
+    "/{note_id}/confirm-print",
+    response_model=Envelope[NoteEventOut],
+    summary="Fiziksel baskıyı onayla",
+    responses=WRITE_ERRORS,
+)
+def confirm_print(
+    note_id: int,
+    body: ConfirmPrintRequest,
+    request: Request,
+    ctx: NotePrintContext,
+    service: NoteServiceDep,
+) -> Envelope[NoteEventOut]:
+    return ok(service.confirm_print(ctx, note_id, body.print_count), request_id_of(request))
 
 
 @router.post(

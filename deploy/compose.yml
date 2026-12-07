@@ -101,12 +101,12 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # Geçici giriş ekranı (frontend/dev-login). Gerçek ön yüz hazır olunca bu servis onunla değişir.
   web:
-    image: nginx:1.27-alpine
+    build:
+      context: ../frontend
     restart: unless-stopped
-    volumes:
-      - ../frontend/dev-login:/usr/share/nginx/html:ro
+    depends_on:
+      - api
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-5173}:80"
 

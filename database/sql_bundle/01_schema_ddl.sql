@@ -1892,3 +1892,13 @@ GO
 INSERT INTO dbo.schema_migrations (version, name, checksum) VALUES (19, N'019_enable_row_level_security', 'fb05f124c1584b97c0559863d636294c03e850a35f0f0333cf88226fb7c560ba');
 GO
 
+-- ===== 020_print_confirmation.sql =====
+-- BR-PRINT-04: physical print confirmation is separate from the print request.
+ALTER TABLE dbo.transport_note_events DROP CONSTRAINT CK_note_events_type;
+ALTER TABLE dbo.transport_note_events WITH CHECK ADD CONSTRAINT CK_note_events_type
+    CHECK (event_type IN ('ISSUED', 'PRINTED', 'REPRINTED', 'PRINT_CONFIRMED', 'CANCELLED'));
+GO
+GO
+INSERT INTO dbo.schema_migrations (version, name, checksum) VALUES (20, N'020_print_confirmation', 'c5af9d536c57d4f532c454b799d964e38fa5226d6c2e73a69d7e4498d852b826');
+GO
+

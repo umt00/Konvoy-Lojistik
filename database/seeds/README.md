@@ -10,7 +10,7 @@ Dosya `backend/scripts/build_demo_seed.py` ile üretilir (tutarlar `pricing.py`,
 cd backend && source scripts/_env.sh
 scripts/migrate.sh                                   # boş veritabanı + tüm tablolar
 # seed'i yükle (sqlcmd ya da DBeaver'da dosyayı çalıştır):
-docker exec -i konvoy-mssql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d ftl -i /dev/stdin < ../database/seeds/demo_seed.sql
+docker exec -i konvoy-mssql /opt/mssql-tools18/bin/sqlcmd -C -I -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -d ftl -i /dev/stdin < ../database/seeds/demo_seed.sql
 DEMO_PASSWORD='...' .venv/bin/python scripts/demo_users.py   # girişi aç (parola repoda yok)
 ```
 

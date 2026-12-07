@@ -470,6 +470,44 @@ class NoteService:
                 snapshot=_snapshot_of(note),
             )
 
+    def confirm_print(self, ctx: RequestContext, note_id: int, print_count: int) -> NoteEventOut:
+        """BR-PRINT-04: operatör onayı baskı isteğinden ayrı, tekrar güvenli bir olaydır."""
+        require(ctx, Permission.NOTE_PRINT)
+        with translate_db_errors(), self._session.begin():
+            note = TransportNoteRepository(self._session, ctx.tenant_id).get_for_update(note_id)
+            if note is None:
+                raise not_found("İrsaliye")
+            if note.status != "ISSUED" or note.print_count != print_count or print_count < 1:
+                raise _bad_state(
+                    "Onaylanacak baskı değişti. İrsaliyeyi yeniden yükleyin.", "BR-PRINT-04"
+                )
+            events = NoteEventRepository(self._session, ctx.tenant_id)
+            event = events.print_confirmation(note_id, print_count)
+            if event is None:
+                event = events.add(
+                    TransportNoteEvent(
+                        note_id=note_id,
+                        event_type="PRINT_CONFIRMED",
+                        user_id=ctx.user_id,
+                        detail=str(print_count),
+                    )
+                )
+                self._audit.record(
+                    tenant_id=ctx.tenant_id,
+                    actor=AuditActor.of(ctx),
+                    action=AuditAction.NOTE_PRINT_CONFIRMED,
+                    entity_type=AuditEntity.TRANSPORT_NOTE,
+                    entity_id=note_id,
+                    changes=detail(print_count=print_count),
+                )
+            return NoteEventOut(
+                id=event.id,
+                event_type=event.event_type,
+                user_id=event.user_id,
+                occurred_at=event.occurred_at,
+                detail=event.detail,
+            )
+
     # ------------------------------------------------------------------------------ P3: iptal
 
     def cancel_note(

@@ -365,6 +365,27 @@ class TestConsistencyWithTheLists:
         assert D(card["ready_total"]) == sum(D(r["preview_total"]) for r in ready)
         assert card["incomplete_count"] == len(incomplete) == 2
 
+    def test_dashboard_filters_match_the_target_lists(self, world: World) -> None:
+        dashboard = world.summary(world.admin())
+        delivered = world.client.get(
+            "/api/v1/transport-jobs",
+            headers=world.env.fin_h,
+            params={
+                "status": "DELIVERED",
+                "delivered_from": dashboard["date_from"],
+                "delivered_to": dashboard["date_to"],
+            },
+        )
+        assert delivered.status_code == 200, delivered.text
+        assert delivered.json()["meta"]["total"] == dashboard["jobs"]["delivered_in_period"]
+        missing = world.client.get(
+            "/api/v1/invoices/ready-items?only_incomplete=true&page_size=1",
+            headers=world.env.fin_h,
+        )
+        assert missing.status_code == 200, missing.text
+        assert missing.json()["meta"]["total"] == dashboard["unbilled"]["incomplete_count"]
+        assert all(not row["ready"] for row in data_of(missing))
+
     def test_debtors_match_the_balances_list(self, world: World) -> None:
         balances = data_of(
             world.client.get("/api/v1/parties/balances?page_size=100", headers=world.env.fin_h)

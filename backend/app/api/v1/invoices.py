@@ -47,6 +47,7 @@ def ready_items(
         bool,
         Query(description="Müşterisi/fiyatı eksik teslimleri de getir (`ready=false`)."),
     ] = False,
+    only_incomplete: Annotated[bool, Query(description="Yalnız eksik teslimler.")] = False,
     page: Page = 1,
     page_size: PageSize = 50,
 ) -> Envelope[list[ReadyItem]]:
@@ -58,6 +59,7 @@ def ready_items(
         customer_id=customer_id,
         to_date=to_date,
         include_incomplete=include_incomplete,
+        only_incomplete=only_incomplete,
         page=page,
         page_size=page_size,
     )

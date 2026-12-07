@@ -170,6 +170,24 @@ class TestPrint:
         assert event_types(engine, note["id"]) == ["ISSUED", "PRINTED", "REPRINTED"]
         assert len(notes_in_db(engine, admin.tenant_id)) == 1
 
+    def test_print_confirmation_tracks_attempt_without_incrementing_count(
+        self, client: TestClient, engine: Engine, create_account: AccountFactory
+    ) -> None:
+        _, admin_h, op_h = workspace(client, create_account)
+        make_series(client, admin_h)
+        _, note = issued(client, op_h)
+        url = f"/api/v1/transport-notes/{note['id']}/confirm-print"
+        assert print_note(client, op_h, note["id"]).status_code == 200
+        first = data_of(client.post(url, headers=op_h, json={"print_count": 1}))
+        retry = data_of(client.post(url, headers=op_h, json={"print_count": 1}))
+        assert first == retry and first["event_type"] == "PRINT_CONFIRMED"
+        assert note_row(engine, note["id"])["print_count"] == 1
+        assert print_note(client, op_h, note["id"]).status_code == 200
+        assert client.post(url, headers=op_h, json={"print_count": 1}).status_code == 409
+        second = data_of(client.post(url, headers=op_h, json={"print_count": 2}))
+        assert second["detail"] == "2" and second["id"] != first["id"]
+        assert event_types(engine, note["id"]).count("PRINT_CONFIRMED") == 2
+
     def test_last_printed_by_is_the_actor(
         self, client: TestClient, engine: Engine, create_account: AccountFactory
     ) -> None:

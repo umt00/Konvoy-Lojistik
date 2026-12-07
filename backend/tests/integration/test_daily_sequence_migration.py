@@ -102,9 +102,11 @@ def make_note(
     )
 
 
-def test_existing_notes_are_numbered_by_issue_time_per_company_and_day(
-    migrated: pyodbc.Connection,
-) -> None:
+@pytest.fixture(scope="module")
+def numbered(migrated: pyodbc.Connection) -> dict[str, dict[str, int]]:
+    """015 şemasına karışık sırada eski irsaliyeler yazar, sonra 016'yı uygular.
+
+    Her iki test de bunu kullanır: testler rastgele sırada çalışsa da 016 uygulanmış olur."""
     cursor = migrated.cursor()
     a, b = make_tenant(cursor, "MA"), make_tenant(cursor, "MB")
     # Şirket A, 10 Kasım: id sırası ile düzenlenme saati KARIŞIK, biri iptal.
@@ -121,7 +123,16 @@ def test_existing_notes_are_numbered_by_issue_time_per_company_and_day(
     migrate.apply(
         migrated, next(m for m in migrate.discover_migrations() if m.version == 16)
     )  # 016 mevcut veriyle
+    notes = {"n1": n1, "n2": n2, "n3": n3, "n4": n4, "n5": n5, "m1": m1}
+    return {"a": a, "b": b, "notes": notes}
 
+
+def test_existing_notes_are_numbered_by_issue_time_per_company_and_day(
+    migrated: pyodbc.Connection, numbered: dict[str, dict[str, int]]
+) -> None:
+    cursor = migrated.cursor()
+    a, b = numbered["a"], numbered["b"]
+    n1, n2, n3, n4, n5, m1 = (numbered["notes"][k] for k in ("n1", "n2", "n3", "n4", "n5", "m1"))
     seq = {
         nid: scalar(cursor, f"SELECT daily_sequence FROM dbo.transport_notes WHERE id = {nid}")
         for nid in (n1, n2, n3, n4, n5, m1)
@@ -141,7 +152,7 @@ def test_existing_notes_are_numbered_by_issue_time_per_company_and_day(
 
 
 def test_after_migration_the_column_is_required_unique_and_protected(
-    migrated: pyodbc.Connection,
+    migrated: pyodbc.Connection, numbered: dict[str, dict[str, int]]
 ) -> None:
     cursor = migrated.cursor()
     nullable = cursor.execute(
