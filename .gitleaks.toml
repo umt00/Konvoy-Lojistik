@@ -1,0 +1,14 @@
+# Gizli bilgi taraması (CI'daki "secrets" işi). Varsayılan kurallar geçerli; yalnızca bilinen
+# yanlış alarmlar susturulur:
+#  - backend/tests/: sahte test parolaları ve kanarya değerleri,
+#  - database/sql_bundle/: migration dosyalarının özetleri (checksum), anahtar değil.
+# Yalnızca "generic-api-key" kuralı için ve yalnızca bu iki yerde. Gerçek bir anahtar tipi
+# (AWS, GitHub, özel anahtar vb.) bu klasörlerde de yakalanır.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test değerleri ve migration özetleri"
+targetRules = ["generic-api-key"]
+paths = ['''^backend/tests/''', '''^database/sql_bundle/''']

@@ -1,0 +1,154 @@
+# Konvoy CI: en küçük ama tüm önemli kontroller.
+#
+# Dakika tasarrufu (özel depo, aylık kota):
+#  - Yalnız 3 iş (GitHub her işi en az 1 dakika sayar).
+#  - Değişmeyen taraf atlanır: yalnız belge değiştiyse ağır işler hiç başlamaz.
+#  - Ağır testler (SQL Server'lı backend, tarayıcı) yalnız PR'da. Ana dala birleşince aynı kod
+#    zaten test edilmiştir; push'ta yalnız hızlı kontroller koşar.
+#  - Aynı PR'a yeni commit gelince eski koşu iptal edilir.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    name: Kapsam + sır taraması
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.diff.outputs.backend }}
+      frontend: ${{ steps.diff.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Gizli bilgi taraması (tüm geçmiş, gitleaks)
+        run: >
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1
+          git /repo --config /repo/.gitleaks.toml --redact --no-banner
+      - name: Hangi taraf değişti?
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"; echo "frontend=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only "$BASE" HEAD)
+          printf '%s\n' "$files"
+          echo "backend=$(grep -qE '^(backend/|database/|docs/api/|\.github/workflows/)' <<<"$files" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "frontend=$(grep -qE '^(frontend/|docs/api/|\.github/workflows/)' <<<"$files" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  backend:
+    name: Backend
+    needs: scope
+    if: needs.scope.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      FULL: ${{ github.event_name != 'push' }}
+      # Yalnız bu iş için açılan, iş bitince yok olan geçici SQL Server'ın parolası.
+      SA_PASSWORD: Ci-only-${{ github.run_id }}-Aa1!
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: SQL Server'ı arka planda başlat (hızlı kontroller koşarken açılsın)
+        if: env.FULL == 'true'
+        run: >
+          docker run -d --name mssql -p 1433:1433 -e ACCEPT_EULA=Y
+          -e "MSSQL_SA_PASSWORD=$SA_PASSWORD" mcr.microsoft.com/mssql/server:2022-latest
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - name: Kod denetimi (ruff)
+        run: .venv/bin/ruff check .
+      - name: Tip denetimi (mypy --strict)
+        run: .venv/bin/mypy
+      - name: Sözleşme ve üretilen dosyalar güncel mi?
+        run: |
+          .venv/bin/python scripts/export_openapi.py --check
+          .venv/bin/python scripts/build_demo_seed.py --check
+          .venv/bin/python scripts/build_sql_bundle.py --check
+      - name: Birim testleri
+        run: .venv/bin/pytest tests/unit -q
+      - name: ODBC sürücüsü
+        if: env.FULL == 'true'
+        run: |
+          if ! odbcinst -q -d -n "ODBC Driver 18 for SQL Server" >/dev/null 2>&1; then
+            curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+            curl -fsSL "https://packages.microsoft.com/config/ubuntu/24.04/prod.list" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+            sudo apt-get update -q && sudo ACCEPT_EULA=Y apt-get install -y -q msodbcsql18
+          fi
+      - name: Test veritabanını kur
+        if: env.FULL == 'true'
+        run: |
+          url="mssql+pyodbc://sa:${SA_PASSWORD}@127.0.0.1:1433/ftl_test?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes"
+          echo "TEST_DATABASE_URL=$url" >> "$GITHUB_ENV"
+          for _ in $(seq 1 60); do
+            docker exec mssql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SA_PASSWORD" -Q "SELECT 1" >/dev/null 2>&1 && break
+            sleep 2
+          done
+          DATABASE_URL="$url" .venv/bin/python scripts/migrate.py
+      - name: Tüm testler + kapsam (alt sınır %97, atlanan test = hata)
+        if: env.FULL == 'true'
+        run: |
+          set -o pipefail
+          .venv/bin/pytest --cov -q -rs | tee pytest.log
+          if grep -qE '[0-9]+ skipped' pytest.log; then
+            echo "::error::Atlanan test var: veritabanına bağlanılamamış olabilir."; exit 1
+          fi
+
+  frontend:
+    name: Ön yüz
+    needs: scope
+    if: needs.scope.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Kod denetimi (eslint)
+        run: npm run lint
+      - name: API adresleri sözleşmede var mı?
+        run: npm run check:api
+      - name: Üretilen API tipleri güncel mi?
+        run: |
+          npm run generate:api
+          git diff --exit-code -- src/api/schema.d.ts
+      - name: Derleme (tsc + vite)
+        run: npm run build
+      - name: Tarayıcı testleri (Playwright)
+        if: github.event_name != 'push'
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:browser
+      - name: Docker imajı ve nginx ayarı
+        if: github.event_name == 'push'
+        run: |
+          docker build -t konvoy-frontend-check .
+          docker run --rm --add-host api:127.0.0.1 konvoy-frontend-check nginx -t
