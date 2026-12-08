@@ -1,6 +1,6 @@
 # ERD: FTL Platformu (otomatik üretildi)
 
-> Kaynak: `ftl` veritabanının katalog görünümleri, 16 migration uygulanmış.
+> Kaynak: `ftl` veritabanının katalog görünümleri, 21 migration uygulanmış.
 > Bu dosyayı elle düzenleme. Yeniden üret: `scripts/generate_erd.py`.
 > Tarayıcıda görmek için: `erd.html` dosyasını aç.
 
@@ -20,6 +20,7 @@ erDiagram
     transport_notes ||--o{ invoice_items : transport_note_id
     parties ||--o{ invoices : customer_id
     invoices |o--o{ ledger_entries : invoice_id
+    invoices |o--o{ ledger_entries : invoice_id
     parties ||--o{ ledger_entries : party_id
     ledger_entries |o--o{ ledger_entries : reversal_of_id
     users ||--o{ login_codes : user_id
@@ -34,6 +35,7 @@ erDiagram
     users ||--o{ transport_notes : issued_by
     transport_jobs ||--o{ transport_notes : job_id
     users |o--o{ transport_notes : last_printed_by
+    note_series ||--o{ transport_notes : series_id
     note_series ||--o{ transport_notes : series_id
     account_tokens {
         bigint id PK
@@ -262,7 +264,7 @@ erDiagram
         bigint tenant_id FK
         bigint job_id FK
         bigint series_id FK
-        nvarchar_10 series_code
+        nvarchar_10 series_code FK
         int sequence_number
         nvarchar_30 document_number
         nvarchar_20 status
@@ -294,6 +296,7 @@ erDiagram
         datetime2 last_login_at "null"
         datetime2 created_at
         bigint created_by FK "null"
+        int token_version
     }
     vehicles {
         bigint id PK
@@ -336,6 +339,7 @@ erDiagram
 | invoices | tenant_id | tenants | required |
 | ledger_entries | tenant_id, created_by | users | optional |
 | ledger_entries | tenant_id, invoice_id | invoices | optional |
+| ledger_entries | tenant_id, invoice_id, party_id | invoices | optional |
 | ledger_entries | tenant_id, party_id | parties | required |
 | ledger_entries | tenant_id, reversal_of_id | ledger_entries | optional |
 | ledger_entries | tenant_id | tenants | required |
@@ -362,6 +366,7 @@ erDiagram
 | transport_notes | tenant_id, job_id | transport_jobs | required |
 | transport_notes | tenant_id, last_printed_by | users | optional |
 | transport_notes | tenant_id, series_id | note_series | required |
+| transport_notes | tenant_id, series_id, series_code | note_series | required |
 | transport_notes | tenant_id | tenants | required |
 | users | tenant_id, created_by | users | optional |
 | users | tenant_id | tenants | required |
