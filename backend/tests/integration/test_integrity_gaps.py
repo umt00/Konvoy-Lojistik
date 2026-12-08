@@ -17,10 +17,12 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
+from scripts.check_derived_drift import find_drift
 from tests.integration.api_helpers import login_headers
 from tests.integration.conftest import Account
-from tests.integration.sql_helpers import scalar, seed_full_chain
+from tests.integration.sql_helpers import run_sql, scalar, seed_full_chain
 from tests.integration.test_invoice_lifecycle import Env, cancel_invoice, issue_invoice
 from tests.integration.transport_helpers import Headers, data_of, error_of
 
@@ -297,3 +299,43 @@ def test_derived_status_fields_follow_their_source_through_the_lifecycle(lifecyc
 
     env.issued("500")
     _assert_no_drift(env, "yeniden kesim")
+
+
+# ------------------------------- 5) migration 022: seferin fatura durumunu veritabanı günceller
+
+
+def _job_status(engine: Engine, job_id: int) -> object:
+    return scalar(engine, "SELECT invoicing_status FROM dbo.transport_jobs WHERE id = :j", j=job_id)
+
+
+def test_database_keeps_invoicing_status_in_step_when_the_service_is_bypassed(
+    lifecycle: Env,
+) -> None:
+    """Eskiden: kalem elle pasife alınınca sefer INVOICED kalır, hiç faturalanmazdı."""
+    env = lifecycle
+    invoice, jobs, _ = env.issued("1000")
+    job_id = jobs[0]["id"]
+    assert _job_status(env.engine, job_id) == "INVOICED"
+
+    run_sql(
+        env.engine,
+        "UPDATE dbo.invoice_items SET is_active = 0 WHERE invoice_id = :i",
+        i=invoice["id"],
+    )
+    assert _job_status(env.engine, job_id) == "UNBILLED"
+    _assert_no_drift(env, "elle pasife alma")
+
+
+def test_drift_report_finds_a_directly_edited_status(lifecycle: Env) -> None:
+    """Kolonun kendisi elle bozulursa trigger görmez; gece raporu yakalar."""
+    env = lifecycle
+    _, jobs, _ = env.draft("1000")
+    run_sql(
+        env.engine,
+        "UPDATE dbo.transport_jobs SET invoicing_status = 'INVOICED' WHERE id = :j",
+        j=jobs[0]["id"],
+    )
+    with Session(env.engine) as session:
+        drift = find_drift(session)
+    assert drift["invoicing_status"].get(env.tenant_id) == 1
+    assert drift["print_count"].get(env.tenant_id) is None

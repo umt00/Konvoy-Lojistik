@@ -103,6 +103,10 @@ deploy/restore.sh deploy/backups/ftl-TARİH.bak     # MEVCUT VERİNİN ÜZERİNE
   davet/sıfırlama bağlantılarını siler (kabul edilmemiş davetlere dokunmaz):
   `0 4 * * * cd /yol/Konvoy && deploy/dc.sh run --rm --no-deps api python scripts/purge_expired_tokens.py --yes >> deploy/backups/cron.log 2>&1`
   Önce ne gideceğini görmek için: `... scripts/purge_expired_tokens.py --dry-run`.
+* Gece mutabakat kontrolü (her gece 04:15): hız için saklanan iki bilginin (seferin "faturalandı mı"
+  durumu, irsaliyenin baskı sayısı) kaynağıyla tutarlı olduğunu denetler. Hiçbir şeyi değiştirmez;
+  sapma varsa log'a `SAPMA` yazar ve 1 ile çıkar (log'u izleyin):
+  `15 4 * * * cd /yol/Konvoy && deploy/dc.sh run --rm --no-deps api python scripts/check_derived_drift.py >> deploy/backups/cron.log 2>&1`
 
 ## 5. Kiralık sunucuya (VPS) taşıma: 6 adım
 

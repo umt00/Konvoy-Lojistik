@@ -476,11 +476,11 @@ class InvoiceService:
             invoice.payable_total = totals.payable_total
             invoice.status = "ISSUED"
             invoice.issued_at = now
+            # Seferlerin invoicing_status'unu veritabanı günceller (migration 022 trigger'ı; tek
+            # yazar). Kilitli sefer nesneleri bayatladı: tekrar okunurlarsa yeniden yüklensinler.
             self._session.flush()
             for job in jobs:
-                job.invoicing_status = "INVOICED"
-                job.updated_at = now
-            self._session.flush()
+                self._session.expire(job)
             debit = self._ledger.post_invoice_debit(ctx, invoice)
 
             self._audit.record(
@@ -529,13 +529,9 @@ class InvoiceService:
             reversal_id: int | None = None
             job_numbers: list[str] = []
             if was_issued:
+                # Kilit kalır: aynı seferi düzenleyen istek bu iptalin bitmesini bekler.
                 jobs = self._lock_jobs(tenant_id, {item.job_id for item in items})
-                for job in jobs:
-                    if job.invoicing_status == "INVOICED":
-                        job.invoicing_status = "UNBILLED"
-                        job.updated_at = now
-                    job_numbers.append(job.job_number)
-                self._session.flush()
+                job_numbers = [job.job_number for job in jobs]
                 reversal_id = self._ledger.post_invoice_reversal(ctx, invoice).id
             for item in items:
                 item.is_active = False  # silinmez: geçmiş görünür, irsaliye yeniden faturalanabilir
@@ -543,7 +539,11 @@ class InvoiceService:
             invoice.status = "CANCELLED"
             invoice.cancelled_at = now
             invoice.cancel_reason = reason_text
+            # Seferler UNBILLED'e veritabanınca döner (migration 022); bayat nesneleri bırak.
             self._session.flush()
+            if was_issued:
+                for job in jobs:
+                    self._session.expire(job)
 
             self._audit.record(
                 tenant_id=tenant_id,
