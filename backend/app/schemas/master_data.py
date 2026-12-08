@@ -19,7 +19,6 @@ from app.core.plates import Plate
 from app.schemas.common import (
     Name150,
     Opt30,
-    Opt50,
     Opt100,
     Opt200,
     Opt500,
@@ -46,13 +45,18 @@ def _reject_null_for_required(model: BaseModel, required: tuple[str, ...]) -> No
 
 # ------------------------------------------------------------------------------ firma
 
+# İl plaka kodu ve NVİ ilçe kodu (migration 024). Varlık ve il-ilçe uyumu serviste denetlenir.
+ProvinceCode = Annotated[int, Field(ge=1, le=81)]
+DistrictId = Annotated[int, Field(ge=1, le=32767)]
+
 
 class PartyCreate(_Strict):
     name: Title200
     tax_office: Opt100 = None
     tax_number: OptTaxNumber = None
     address: Opt500 = None
-    city: Opt50 = None
+    province_code: ProvinceCode | None = None
+    district_id: DistrictId | None = None
     phone: Opt30 = None
     email: OptEmail = None
     is_customer: bool = False
@@ -66,7 +70,8 @@ class PartyUpdate(_Strict):
     tax_office: Opt100 = None
     tax_number: OptTaxNumber = None
     address: Opt500 = None
-    city: Opt50 = None
+    province_code: ProvinceCode | None = None
+    district_id: DistrictId | None = None
     phone: Opt30 = None
     email: OptEmail = None
     is_customer: bool | None = None
@@ -97,7 +102,10 @@ class PartyOut(BaseModel):
     tax_office: str | None
     tax_number: str | None
     address: str | None
-    city: str | None
+    province_code: int | None
+    province_name: str | None
+    district_id: int | None
+    district_name: str | None
     phone: str | None
     email: str | None
     is_customer: bool

@@ -1,6 +1,6 @@
 # ERD: FTL Platformu (otomatik üretildi)
 
-> Kaynak: `ftl` veritabanının katalog görünümleri, 23 migration uygulanmış.
+> Kaynak: `ftl` veritabanının katalog görünümleri, 25 migration uygulanmış.
 > Bu dosyayı elle düzenleme. Yeniden üret: `scripts/generate_erd.py`.
 > Tarayıcıda görmek için: `erd.html` dosyasını aç.
 
@@ -12,6 +12,7 @@ Okuma rehberi: `||--o{` = bir kayda (|) karşılık sıfır veya çok kayıt (o{
 erDiagram
     users ||--o{ account_tokens : user_id
     users |o--o{ audit_log : actor_user_id
+    provinces ||--o{ districts : province_code
     transport_jobs |o--o{ expenses : job_id
     vehicles ||--o{ expenses : vehicle_id
     invoices ||--o{ invoice_items : invoice_id
@@ -24,6 +25,8 @@ erDiagram
     parties ||--o{ ledger_entries : party_id
     ledger_entries |o--o{ ledger_entries : reversal_of_id
     users ||--o{ login_codes : user_id
+    districts |o--o{ parties : province_code
+    provinces |o--o{ parties : province_code
     parties |o--o{ transport_jobs : customer_id
     drivers |o--o{ transport_jobs : driver_id
     parties |o--o{ transport_jobs : receiver_id
@@ -62,6 +65,11 @@ erDiagram
         nvarchar_max changes "null"
         nvarchar_64 request_id "null"
         nvarchar_45 ip "null"
+    }
+    districts {
+        smallint id PK
+        tinyint province_code FK
+        nvarchar_40 name
     }
     document_counters {
         bigint tenant_id PK,FK
@@ -189,7 +197,6 @@ erDiagram
         nvarchar_100 tax_office "null"
         nvarchar_11 tax_number "null"
         nvarchar_500 address "null"
-        nvarchar_50 city "null"
         nvarchar_30 phone "null"
         nvarchar_254 email "null"
         bit is_customer
@@ -199,6 +206,12 @@ erDiagram
         bit is_active
         datetime2 created_at
         bigint created_by FK "null"
+        tinyint province_code FK "null"
+        smallint district_id FK "null"
+    }
+    provinces {
+        tinyint code PK
+        nvarchar_30 name UK
     }
     roles {
         nvarchar_20 code PK
@@ -328,6 +341,7 @@ erDiagram
 | account_tokens | tenant_id, user_id | users | required |
 | audit_log | tenant_id, actor_user_id | users | optional |
 | audit_log | tenant_id | tenants | required |
+| districts | province_code | provinces | required |
 | document_counters | tenant_id | tenants | required |
 | drivers | tenant_id, created_by | users | optional |
 | drivers | tenant_id | tenants | required |
@@ -356,6 +370,8 @@ erDiagram
 | note_series | tenant_id, created_by | users | optional |
 | note_series | tenant_id | tenants | required |
 | parties | tenant_id, created_by | users | optional |
+| parties | province_code, district_id | districts | optional |
+| parties | province_code | provinces | optional |
 | parties | tenant_id | tenants | required |
 | transport_jobs | tenant_id, created_by | users | optional |
 | transport_jobs | tenant_id, customer_id | parties | optional |

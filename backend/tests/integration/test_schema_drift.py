@@ -19,6 +19,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     Numeric,
+    SmallInteger,
     Unicode,
     text,
 )
@@ -44,6 +45,8 @@ def describe(column_type: TypeEngine[object]) -> dict[str, object]:
         return {"DATA_TYPE": "bigint"}
     if isinstance(column_type, TINYINT):  # Integer'ın alt sınıfı: ondan ÖNCE kontrol edilmeli
         return {"DATA_TYPE": "tinyint"}
+    if isinstance(column_type, SmallInteger):  # Integer'ın alt sınıfı (ilçe kodu, 024)
+        return {"DATA_TYPE": "smallint"}
     if isinstance(column_type, Integer):  # BigInteger yukarıda ayrıca ele alındı
         return {"DATA_TYPE": "int"}
     if isinstance(column_type, Boolean):

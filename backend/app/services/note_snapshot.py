@@ -20,6 +20,7 @@ from app.models.vehicle import Vehicle
 
 TEMPLATE_VERSION = "matbu-v1"
 MAX_NOTES_LENGTH = 1000  # ss_notes NVARCHAR(1000)
+MAX_ADDRESS_LENGTH = 500  # ss_shipper_address / ss_receiver_address NVARCHAR(500)
 RULE = "BR-NOTE-01"
 
 
@@ -47,8 +48,13 @@ def validate_required_for_issue(
     for field, party in (("shipper_id", shipper), ("receiver_id", receiver)):
         if getattr(job, field) is None or party is None:
             add(field)
-        elif _blank(party.address):
-            add(field, f"{RULE}:address")  # firma kartında adres yok: forma basılamaz
+        else:  # firma kartında adres, il ya da ilçe eksik: forma basılamaz
+            if _blank(party.address):
+                add(field, f"{RULE}:address")
+            if party.province_code is None:
+                add(field, f"{RULE}:province")
+            if party.district_id is None:
+                add(field, f"{RULE}:district")
 
     if _blank(job.origin_address):
         add("origin_address")
@@ -101,6 +107,19 @@ def compose_notes(job: TransportJob) -> str | None:
     return text if len(text) <= MAX_NOTES_LENGTH else text[: MAX_NOTES_LENGTH - 1] + "…"
 
 
+def party_address(party: Party) -> str:
+    """Belgeye basılan firma adresi: "Taşocakları Mevkii No:5, Gebze / Kocaeli".
+
+    Kartta il ve ilçe ayrı (listeden) tutulur; belgede tek satır olarak birleşir ve DONAR.
+    """
+    street = (party.address or "").strip()
+    place = party.place or ""
+    room = MAX_ADDRESS_LENGTH - (len(place) + 2 if place and street else len(place))
+    if len(street) > room:  # adres 500'e yakınsa il/ilçe sığsın diye sokak kısmı kısalır
+        street = street[: room - 1] + "…"
+    return ", ".join(part for part in (street, place) if part)
+
+
 def build_snapshot(
     *,
     carrier: Tenant,
@@ -119,13 +138,13 @@ def build_snapshot(
         "ss_carrier_tax_number": carrier.tax_number,
         "ss_carrier_address": carrier.address,
         "ss_shipper_title": shipper.name,
-        "ss_shipper_address": shipper.address,
+        "ss_shipper_address": party_address(shipper),
         "ss_shipper_tax_office": shipper.tax_office,
         "ss_shipper_tax_number": shipper.tax_number,
         "ss_shipper_email": shipper.email,
         "ss_shipper_phone": shipper.phone,
         "ss_receiver_title": receiver.name,
-        "ss_receiver_address": receiver.address,
+        "ss_receiver_address": party_address(receiver),
         "ss_receiver_tax_office": receiver.tax_office,
         "ss_receiver_tax_number": receiver.tax_number,
         "ss_receiver_email": receiver.email,

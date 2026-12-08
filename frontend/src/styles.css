@@ -134,6 +134,28 @@ td small { display: block; color: var(--muted); }
 .field.always-float label { transform: translateY(-8px) scale(.78); }
 .field.invalid input, .field [aria-invalid="true"] { border-color: var(--danger); }
 .field small { display: block; color: var(--danger); margin-top: 4px; }
+.field small.hint { color: var(--muted); }
+.field input:disabled { background: var(--subtle); color: var(--muted); }
+/* Autocomplete: suggestions open under the input only while typing. */
+.autocomplete .suggestions {
+  position: absolute;
+  z-index: 20;
+  top: calc(42px + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--paper);
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #171a1824;
+  max-height: 264px;
+  overflow-y: auto;
+}
+.autocomplete .suggestions[hidden] { display: none; }
+.autocomplete .suggestions li { padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.autocomplete .suggestions li[aria-selected="true"] { background: var(--subtle); color: var(--action); }
 .editor { display: grid; gap: 14px; max-width: 1100px; }
 .form-section { padding: 18px; margin: 0; }
 .form-section h2 { margin-bottom: 15px; }

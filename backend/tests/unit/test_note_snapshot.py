@@ -12,6 +12,7 @@ from decimal import Decimal
 import pytest
 
 from app.models.driver import Driver
+from app.models.location import District, Province
 from app.models.party import Party
 from app.models.tenant import Tenant
 from app.models.transport_job import TransportJob
@@ -19,16 +20,35 @@ from app.models.transport_note import TransportNote
 from app.models.vehicle import Vehicle
 from app.schemas.transport_note import NoteSnapshot
 from app.services.note_snapshot import (
+    MAX_ADDRESS_LENGTH,
     MAX_NOTES_LENGTH,
     build_snapshot,
     compose_notes,
+    party_address,
     resolve_dispatch_date,
     validate_required_for_issue,
 )
 
+Place = tuple[int, str, int | None, str | None]  # (il kodu, il, ilçe kodu, ilçe)
+GEBZE: Place = (41, "Kocaeli", 1338, "Gebze")
+DILOVASI: Place = (41, "Kocaeli", 2061, "Dilovası")
+YENIMAHALLE: Place = (6, "Ankara", 1723, "Yenimahalle")
 
-def party(name: str, address: str | None = "Adres", **extra: object) -> Party:
-    return Party(name=name, address=address, is_active=True, **extra)
+
+def party(
+    name: str, address: str | None = "Adres", *, place: Place | None = GEBZE, **extra: object
+) -> Party:
+    card = Party(name=name, address=address, is_active=True, **extra)
+    if place is not None:
+        province_code, province_name, district_id, district_name = place
+        card.province_code = province_code
+        card.province = Province(code=province_code, name=province_name)
+        if district_id is not None and district_name is not None:
+            card.district_id = district_id
+            card.district = District(
+                id=district_id, province_code=province_code, name=district_name
+            )
+    return card
 
 
 def vehicle(plate: str = "34ABC123", active: bool = True, owner: str | None = None) -> Vehicle:
@@ -127,6 +147,20 @@ class TestRequiredFields:
             "receiver_id": "BR-NOTE-01:address"
         }
 
+    def test_party_without_province_and_district_cannot_be_printed(self) -> None:
+        problems = validate_required_for_issue(
+            ready_job(),
+            shipper=party("G", place=None),
+            receiver=party("A", place=(6, "Ankara", None, None)),
+            vehicle=vehicle(),
+            driver=driver(),
+        )
+        assert [(p.field, p.rule) for p in problems] == [
+            ("shipper_id", "BR-NOTE-01:province"),
+            ("shipper_id", "BR-NOTE-01:district"),
+            ("receiver_id", "BR-NOTE-01:district"),
+        ]
+
     def test_inactive_vehicle_and_driver(self) -> None:
         result = rules(ready_job(), vehicle=vehicle(active=False), driver=driver(active=False))
         assert result == {"vehicle_id": "BR-NOTE-01:inactive", "driver_id": "BR-NOTE-01:inactive"}
@@ -207,6 +241,7 @@ def _snapshot() -> dict[str, object]:
     shipper = party(
         "Marmara Çimento",
         address="Dilovası OSB",
+        place=DILOVASI,
         tax_office="Dilovası VD",
         tax_number="9876543210",
         email="s@m.example",
@@ -215,6 +250,7 @@ def _snapshot() -> dict[str, object]:
     receiver = party(
         "Başkent Yapı",
         address="Ostim",
+        place=YENIMAHALLE,
         tax_office="Çankaya VD",
         tax_number="1122334455",
         email="d@b.example",
@@ -246,13 +282,13 @@ class TestBuildSnapshot:
             "ss_carrier_tax_number": "1234567890",
             "ss_carrier_address": "Gebze OSB",
             "ss_shipper_title": "Marmara Çimento",
-            "ss_shipper_address": "Dilovası OSB",
+            "ss_shipper_address": "Dilovası OSB, Dilovası / Kocaeli",
             "ss_shipper_tax_office": "Dilovası VD",
             "ss_shipper_tax_number": "9876543210",
             "ss_shipper_email": "s@m.example",
             "ss_shipper_phone": "0262",
             "ss_receiver_title": "Başkent Yapı",
-            "ss_receiver_address": "Ostim",
+            "ss_receiver_address": "Ostim, Yenimahalle / Ankara",
             "ss_receiver_tax_office": "Çankaya VD",
             "ss_receiver_tax_number": "1122334455",
             "ss_receiver_email": "d@b.example",
@@ -304,3 +340,22 @@ class TestBuildSnapshot:
             c.name for c in TransportNote.__table__.columns if c.name.startswith("ss_")
         }
         assert exposed == table_columns - {"ss_driver_identity_number"}
+
+
+class TestPartyAddress:
+    def test_street_and_place_join_into_one_line(self) -> None:
+        assert party_address(party("G", address=" Taşocakları Mevkii ")) == (
+            "Taşocakları Mevkii, Gebze / Kocaeli"
+        )
+
+    def test_place_alone_when_street_is_blank(self) -> None:
+        assert party_address(party("G", address=None)) == "Gebze / Kocaeli"
+
+    def test_province_alone_when_district_is_missing(self) -> None:
+        card = party("G", address="Ostim", place=(6, "Ankara", None, None))
+        assert party_address(card) == "Ostim, Ankara"
+
+    def test_long_street_is_shortened_so_the_place_always_fits(self) -> None:
+        text = party_address(party("G", address="x" * MAX_ADDRESS_LENGTH))
+        assert len(text) == MAX_ADDRESS_LENGTH
+        assert text.endswith("…, Gebze / Kocaeli")

@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Schema } from "../api/client";
 
 export const cardKinds = {
-  firmalar: { route: "/parties", tab: "Firmalar", title: "Firma kartı", singular: "firma", search: "Firma adı, vergi no veya şehir" },
+  firmalar: { route: "/parties", tab: "Firmalar", title: "Firma kartı", singular: "firma", search: "Firma adı, vergi no, il veya ilçe" },
   araclar: { route: "/vehicles", tab: "Araçlar", title: "Araç kartı", singular: "araç", search: "Plaka veya araç sahibi" },
   soforler: { route: "/drivers", tab: "Şoförler", title: "Şoför kartı", singular: "şoför", search: "Şoför adı veya telefon" },
 } as const;

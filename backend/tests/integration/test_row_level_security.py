@@ -36,7 +36,7 @@ PREDICATE = text("SELECT COUNT(*) FROM security.fn_tenant_access(:tenant)")
 # tenant_id kolonu taşımayan ama şirkete ait tablo: kendi `id`'si şirket numarasıdır.
 TENANT_KEY_OVERRIDES = {"tenants": "id"}
 # Şirkete ait olmayan tablolar (bilinçli olarak politika dışında).
-NOT_TENANT_OWNED = {"schema_migrations", "login_throttle", "roles"}
+NOT_TENANT_OWNED = {"schema_migrations", "login_throttle", "roles", "provinces", "districts"}
 
 
 @pytest.fixture

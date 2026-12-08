@@ -34,6 +34,7 @@ from app.services.driver_service import DriverService
 from app.services.expense_service import ExpenseService
 from app.services.invoice_service import InvoiceService
 from app.services.ledger_service import LedgerService
+from app.services.location_service import LocationService
 from app.services.note_series_service import NoteSeriesService
 from app.services.note_service import NoteService
 from app.services.party_service import PartyService
@@ -135,6 +136,10 @@ def get_party_service(session: SessionDep) -> PartyService:
     return PartyService(session)
 
 
+def get_location_service(session: SessionDep) -> LocationService:
+    return LocationService(session)
+
+
 def get_vehicle_service(session: SessionDep) -> VehicleService:
     return VehicleService(session)
 
@@ -194,6 +199,7 @@ def get_ledger_service(session: SessionDep) -> LedgerService:
 
 LedgerServiceDep = Annotated[LedgerService, Depends(get_ledger_service)]
 PartyServiceDep = Annotated[PartyService, Depends(get_party_service)]
+LocationServiceDep = Annotated[LocationService, Depends(get_location_service)]
 NoteServiceDep = Annotated[NoteService, Depends(get_note_service)]
 TransportServiceDep = Annotated[TransportService, Depends(get_transport_service)]
 TenantServiceDep = Annotated[TenantService, Depends(get_tenant_service)]

@@ -164,3 +164,58 @@ test("sefer önizlemesi güncel baskı adımını gösterir ve sefer çoğaltıl
   await expect(page).toHaveURL(/\/irsaliyeler\/taslak\/11$/);
   await expect(page.getByRole("heading", { name: "Taslağı düzenle" })).toBeVisible();
 });
+
+test("firma kartında il ve ilçe yazdıkça önerilir ve yalnızca listeden seçilir", async ({ page }) => {
+  const locations = [
+    { code: 34, name: "İstanbul", districts: [{ id: 1421, name: "Kadıköy" }] },
+    { code: 41, name: "Kocaeli", districts: [{ id: 1338, name: "Gebze" }, { id: 1355, name: "Gölcük" }] },
+    { code: 76, name: "Iğdır", districts: [{ id: 1398, name: "Merkez" }] },
+  ];
+  const posted: unknown[] = [];
+  await page.route("**/api/v1/locations", route => route.fulfill({ json: { success: true, data: locations, meta: {} } }));
+  await page.route("**/api/v1/parties", async route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posted.push(route.request().postDataJSON());
+    await route.fulfill({ status: 422, json: { success: false, data: null, meta: {},
+      error: { code: "VALIDATION_ERROR", message: "Denetim", details: [] } } });
+  });
+
+  await page.goto("/kartlar/firmalar/yeni");
+  const province = page.getByRole("combobox", { name: "İl", exact: true });
+  const district = page.getByRole("combobox", { name: "İlçe" });
+  await expect(page.getByRole("listbox", { name: "İl", exact: true })).toBeHidden(); // liste baştan görünmez
+  await expect(district).toBeDisabled();
+
+  await province.fill("IGDIR"); // büyük harf, Türkçe karaktersiz
+  await expect(page.getByRole("option", { name: "Iğdır" })).toBeVisible();
+  await province.fill("kocae");
+  await expect(page.getByRole("option")).toHaveText(["Kocaeli"]);
+  await province.press("Enter");
+  await expect(province).toHaveValue("Kocaeli");
+
+  await expect(district).toBeEnabled();
+  await district.fill("g");
+  await expect(page.getByRole("option")).toHaveText(["Gebze", "Gölcük"]);
+  await page.getByRole("option", { name: "Gebze" }).click();
+  await expect(district).toHaveValue("Gebze");
+
+  await page.getByLabel("Firma unvanı").fill("Gebze Kum A.Ş.");
+  await page.getByLabel("Gönderen").check();
+
+  // Listede olmayan il: kayıt gönderilmez, kutu uyarır.
+  await province.fill("Kocaeliii");
+  await page.getByRole("button", { name: "Kartı kaydet" }).click();
+  await expect(page.getByText("Listeden bir il seçin.")).toBeVisible();
+  expect(posted).toHaveLength(0);
+
+  // İl değişince eski ilçe taşınmaz; doğru seçimle yalnızca kodlar gönderilir.
+  await province.fill("istanbul");
+  await province.press("Enter");
+  await expect(district).toHaveValue("");
+  await district.fill("kadik");
+  await district.press("Enter");
+  await page.getByRole("button", { name: "Kartı kaydet" }).click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({ province_code: 34, district_id: 1421 });
+  expect(posted[0]).not.toHaveProperty("city");
+});

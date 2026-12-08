@@ -86,6 +86,7 @@ jobs:
           .venv/bin/python scripts/export_openapi.py --check
           .venv/bin/python scripts/build_demo_seed.py --check
           .venv/bin/python scripts/build_sql_bundle.py --check
+          .venv/bin/python scripts/build_location_migration.py --check
       - name: Birim testleri
         run: .venv/bin/pytest tests/unit -q
       - name: ODBC sürücüsü

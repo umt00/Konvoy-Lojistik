@@ -382,7 +382,11 @@ class TestSnapshot:
         assert snap["carrier_address"] == carrier["address"]
         for prefix, party in (("shipper", shipper), ("receiver", receiver)):
             assert snap[f"{prefix}_title"] == party["name"]
-            for field in ("address", "tax_office", "tax_number", "email", "phone"):
+            # Adres: kartın sokak satırı + listeden seçilen ilçe / il (tek satır, donar).
+            assert snap[f"{prefix}_address"] == (
+                f"{party['address']}, {party['district_name']} / {party['province_name']}"
+            )
+            for field in ("tax_office", "tax_number", "email", "phone"):
                 assert snap[f"{prefix}_{field}"] == party[field], f"{prefix}_{field}"
         assert snap["origin"] == "Dilovası OSB, Kocaeli"
         assert snap["destination"] == "Eryaman Şantiyesi, Ankara"

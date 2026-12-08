@@ -48,7 +48,9 @@ def make_cards(client: TestClient, headers: Headers) -> dict[str, int]:
             {
                 "name": "Gönderen Ltd.",
                 "is_shipper": True,
-                "address": "Dilovası OSB, Kocaeli",
+                "address": "Dilovası OSB 4. Cad. No:12",
+                "province_code": 41,  # Kocaeli
+                "district_id": 2061,  # Dilovası
                 "tax_office": "Dilovası VD",
                 "tax_number": f"{uuid.uuid4().int % 10**10:010d}",
                 "email": "sevkiyat@gonderen.example",
@@ -62,7 +64,9 @@ def make_cards(client: TestClient, headers: Headers) -> dict[str, int]:
             {
                 "name": "Alıcı Ltd.",
                 "is_receiver": True,
-                "address": "Ostim, Ankara",
+                "address": "Ostim OSB 1. Cad. No:3",
+                "province_code": 6,  # Ankara
+                "district_id": 1231,  # Çankaya
                 "tax_office": "Çankaya VD",
                 "tax_number": f"{uuid.uuid4().int % 10**10:010d}",
                 "email": "depo@alici.example",

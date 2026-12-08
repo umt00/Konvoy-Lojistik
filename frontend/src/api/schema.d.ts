@@ -608,6 +608,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** İl ve ilçe listesi */
+        get: operations["list_locations_api_v1_locations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/note-series": {
         parameters: {
             query?: never;
@@ -661,7 +678,7 @@ export interface paths {
         };
         /**
          * Firmaları listele
-         * @description Ad, vergi no ya da şehre göre arar; `role` ile müşteri/gönderen/alıcı süzülür.
+         * @description Ad, vergi no, il ya da ilçe adına göre arar; `role` ile müşteri/gönderen/alıcı süzülür.
          */
         get: operations["list_parties_api_v1_parties_get"];
         put?: never;
@@ -1564,6 +1581,13 @@ export interface components {
              */
             warnings: string[];
         };
+        /** DistrictOut */
+        DistrictOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** DriverCreate */
         DriverCreate: {
             /** Full Name */
@@ -1919,6 +1943,15 @@ export interface components {
         Envelope_list_PartyOut__: {
             /** Data */
             data?: components["schemas"]["PartyOut"][] | null;
+            error?: components["schemas"]["ErrorBody"] | null;
+            meta?: components["schemas"]["Meta"] | null;
+            /** Success */
+            success: boolean;
+        };
+        /** Envelope[list[ProvinceOut]] */
+        Envelope_list_ProvinceOut__: {
+            /** Data */
+            data?: components["schemas"]["ProvinceOut"][] | null;
             error?: components["schemas"]["ErrorBody"] | null;
             meta?: components["schemas"]["Meta"] | null;
             /** Success */
@@ -3065,8 +3098,8 @@ export interface components {
         PartyCreate: {
             /** Address */
             address?: string | null;
-            /** City */
-            city?: string | null;
+            /** District Id */
+            district_id?: number | null;
             /** Email */
             email?: string | null;
             /**
@@ -3088,6 +3121,8 @@ export interface components {
             name: string;
             /** Phone */
             phone?: string | null;
+            /** Province Code */
+            province_code?: number | null;
             /** Tax Number */
             tax_number?: string | null;
             /** Tax Office */
@@ -3102,13 +3137,15 @@ export interface components {
         PartyOut: {
             /** Address */
             address: string | null;
-            /** City */
-            city: string | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** District Id */
+            district_id: number | null;
+            /** District Name */
+            district_name: string | null;
             /** Email */
             email: string | null;
             /** Id */
@@ -3125,6 +3162,10 @@ export interface components {
             name: string;
             /** Phone */
             phone: string | null;
+            /** Province Code */
+            province_code: number | null;
+            /** Province Name */
+            province_name: string | null;
             /** Tax Number */
             tax_number: string | null;
             /** Tax Office */
@@ -3136,8 +3177,8 @@ export interface components {
         PartyUpdate: {
             /** Address */
             address?: string | null;
-            /** City */
-            city?: string | null;
+            /** District Id */
+            district_id?: number | null;
             /** Email */
             email?: string | null;
             /** Is Active */
@@ -3152,6 +3193,8 @@ export interface components {
             name?: string | null;
             /** Phone */
             phone?: string | null;
+            /** Province Code */
+            province_code?: number | null;
             /** Tax Number */
             tax_number?: string | null;
             /** Tax Office */
@@ -3236,6 +3279,15 @@ export interface components {
             snapshot: components["schemas"]["NoteSnapshot"];
             /** Template Version */
             template_version: string;
+        };
+        /** ProvinceOut */
+        ProvinceOut: {
+            /** Code */
+            code: number;
+            /** Districts */
+            districts: components["schemas"]["DistrictOut"][];
+            /** Name */
+            name: string;
         };
         /**
          * ReadyItem
@@ -5406,6 +5458,62 @@ export interface operations {
             };
             /** @description Bu durumda yapılamaz. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_NoneType_"];
+                };
+            };
+            /** @description İstek geçersiz. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_NoneType_"];
+                };
+            };
+        };
+    };
+    list_locations_api_v1_locations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_ProvinceOut__"];
+                };
+            };
+            /** @description Giriş gerekli. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_NoneType_"];
+                };
+            };
+            /** @description Bu işlem için izin yok. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_NoneType_"];
+                };
+            };
+            /** @description Kayıt yok (ya da başka şirkete ait). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

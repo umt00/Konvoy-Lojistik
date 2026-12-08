@@ -12,6 +12,7 @@ from app.core.envelope import ErrorDetail
 from app.core.errors import AppError, ErrorCode
 from app.core.permissions import Permission
 from app.models.party import Party
+from app.repositories.location_repository import LocationRepository
 from app.repositories.party_repository import PartyRepository, PartyRole
 from app.schemas.master_data import PartyCreate, PartyOut, PartyUpdate
 from app.services.audit_service import (
@@ -29,7 +30,8 @@ _FIELDS = (
     "tax_office",
     "tax_number",
     "address",
-    "city",
+    "province_code",
+    "district_id",
     "phone",
     "email",
     "is_customer",
@@ -58,6 +60,37 @@ def _require_role(values: dict[str, Any]) -> None:
             ErrorCode.VALIDATION_ERROR,
             "Firma için en az bir rol seçilmeli: müşteri, gönderen ya da alıcı.",
             [ErrorDetail(field=role, rule="party_role_required") for role in _ROLES],
+        )
+
+
+def _require_valid_place(session: Session, values: dict[str, Any]) -> None:
+    """İl listede olmalı; ilçe seçildiyse il de seçilmeli ve ilçe O ile ait olmalı.
+
+    Veritabanı aynı kuralı FK_parties_province / FK_parties_district ile son savunma olarak
+    tutar (migration 025); burada kullanıcıya anlaşılır bir mesaj verilir.
+    """
+    locations = LocationRepository(session)
+    province_code, district_id = values["province_code"], values["district_id"]
+    if province_code is not None and locations.province(province_code) is None:
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR,
+            "Seçilen il listede yok.",
+            [ErrorDetail(field="province_code", rule="province_not_found")],
+        )
+    if district_id is None:
+        return
+    district = locations.district(district_id)
+    if district is None:
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR,
+            "Seçilen ilçe listede yok.",
+            [ErrorDetail(field="district_id", rule="district_not_found")],
+        )
+    if district.province_code != province_code:
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR,
+            "Seçilen ilçe, seçilen ile ait değil.",
+            [ErrorDetail(field="district_id", rule="district_province_mismatch")],
         )
 
 
@@ -99,6 +132,7 @@ class PartyService:
         require(ctx, Permission.MASTER_WRITE)
         _require_role(data.model_dump())
         with translate_db_errors(), self._session.begin():
+            _require_valid_place(self._session, data.model_dump())
             party = PartyRepository(self._session, ctx.tenant_id).add(
                 Party(created_by=ctx.user_id, **data.model_dump())
             )
@@ -123,7 +157,10 @@ class PartyService:
             for field, value in data.model_dump(exclude_unset=True).items():
                 setattr(party, field, value)
             _require_role(_values(party))  # birleşik son durum; flush'tan önce
+            with self._session.no_autoflush:  # denetim, yarım değişikliği yazdırmasın
+                _require_valid_place(self._session, _values(party))
             self._session.flush()
+            self._session.expire(party, ["province", "district"])  # kodlar değiştiyse adlar da
             changes = diff(before, _values(party))
             if changes:  # değişiklik yoksa iz de yazılmaz (gürültü olmasın)
                 self._audit.record(

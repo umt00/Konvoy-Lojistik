@@ -41,7 +41,7 @@ def list_parties(
     page: Page = 1,
     page_size: PageSize = 50,
 ) -> Envelope[list[PartyOut]]:
-    """Ad, vergi no ya da şehre göre arar; `role` ile müşteri/gönderen/alıcı süzülür."""
+    """Ad, vergi no, il ya da ilçe adına göre arar; `role` ile müşteri/gönderen/alıcı süzülür."""
     items, total = service.search(
         ctx, q=q, role=role, is_active=is_active, page=page, page_size=page_size
     )

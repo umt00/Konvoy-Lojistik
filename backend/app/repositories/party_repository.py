@@ -6,6 +6,7 @@ from typing import Literal
 
 from sqlalchemy import or_, select, true
 
+from app.models.location import District, Province
 from app.models.party import Party
 from app.repositories.base import TenantRepository, like_contains
 
@@ -53,7 +54,12 @@ class PartyRepository(TenantRepository[Party]):
                 or_(
                     Party.name.like(pattern, escape="\\"),
                     Party.tax_number.like(pattern, escape="\\"),
-                    Party.city.like(pattern, escape="\\"),
+                    Party.province_code.in_(
+                        select(Province.code).where(Province.name.like(pattern, escape="\\"))
+                    ),
+                    Party.district_id.in_(
+                        select(District.id).where(District.name.like(pattern, escape="\\"))
+                    ),
                 )
             )
         if role == "customer":

@@ -166,7 +166,7 @@ def test_migration_ledger_is_read_only_for_the_app(app_login: AppLogin) -> None:
 
 
 # Referans tabloları (023+): uygulama okur, değiştiremez.
-REFERENCE_TABLES = {"roles": "code"}
+REFERENCE_TABLES = {"roles": "code", "provinces": "code", "districts": "id"}
 
 
 @pytest.mark.parametrize("table", sorted(REFERENCE_TABLES))

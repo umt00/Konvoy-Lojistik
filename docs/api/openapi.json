@@ -767,6 +767,24 @@
         "title": "DispatchDraft",
         "type": "object"
       },
+      "DistrictOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "DistrictOut",
+        "type": "object"
+      },
       "DriverCreate": {
         "additionalProperties": false,
         "properties": {
@@ -2598,6 +2616,53 @@
           "success"
         ],
         "title": "Envelope[list[PartyOut]]",
+        "type": "object"
+      },
+      "Envelope_list_ProvinceOut__": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProvinceOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Meta"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ],
+        "title": "Envelope[list[ProvinceOut]]",
         "type": "object"
       },
       "Envelope_list_ReadyItem__": {
@@ -5993,17 +6058,18 @@
             ],
             "title": "Address"
           },
-          "city": {
+          "district_id": {
             "anyOf": [
               {
-                "maxLength": 50,
-                "type": "string"
+                "maximum": 32767.0,
+                "minimum": 1.0,
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "City"
+            "title": "District Id"
           },
           "email": {
             "anyOf": [
@@ -6049,6 +6115,19 @@
               }
             ],
             "title": "Phone"
+          },
+          "province_code": {
+            "anyOf": [
+              {
+                "maximum": 81.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province Code"
           },
           "tax_number": {
             "anyOf": [
@@ -6099,7 +6178,23 @@
             ],
             "title": "Address"
           },
-          "city": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "district_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "District Id"
+          },
+          "district_name": {
             "anyOf": [
               {
                 "type": "string"
@@ -6108,12 +6203,7 @@
                 "type": "null"
               }
             ],
-            "title": "City"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
+            "title": "District Name"
           },
           "email": {
             "anyOf": [
@@ -6161,6 +6251,28 @@
             ],
             "title": "Phone"
           },
+          "province_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province Code"
+          },
+          "province_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province Name"
+          },
           "tax_number": {
             "anyOf": [
               {
@@ -6194,7 +6306,10 @@
           "tax_office",
           "tax_number",
           "address",
-          "city",
+          "province_code",
+          "province_name",
+          "district_id",
+          "district_name",
           "phone",
           "email",
           "is_customer",
@@ -6222,17 +6337,18 @@
             ],
             "title": "Address"
           },
-          "city": {
+          "district_id": {
             "anyOf": [
               {
-                "maxLength": 50,
-                "type": "string"
+                "maximum": 32767.0,
+                "minimum": 1.0,
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "City"
+            "title": "District Id"
           },
           "email": {
             "anyOf": [
@@ -6314,6 +6430,19 @@
               }
             ],
             "title": "Phone"
+          },
+          "province_code": {
+            "anyOf": [
+              {
+                "maximum": 81.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Province Code"
           },
           "tax_number": {
             "anyOf": [
@@ -6505,6 +6634,32 @@
           "snapshot"
         ],
         "title": "PrintData",
+        "type": "object"
+      },
+      "ProvinceOut": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          },
+          "districts": {
+            "items": {
+              "$ref": "#/components/schemas/DistrictOut"
+            },
+            "title": "Districts",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "districts"
+        ],
+        "title": "ProvinceOut",
         "type": "object"
       },
       "ReadyItem": {
@@ -10403,6 +10558,72 @@
         ]
       }
     },
+    "/api/v1/locations": {
+      "get": {
+        "operationId": "list_locations_api_v1_locations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_list_ProvinceOut__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NoneType_"
+                }
+              }
+            },
+            "description": "Giriş gerekli."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NoneType_"
+                }
+              }
+            },
+            "description": "Bu işlem için izin yok."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NoneType_"
+                }
+              }
+            },
+            "description": "Kayıt yok (ya da başka şirkete ait)."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_NoneType_"
+                }
+              }
+            },
+            "description": "İstek geçersiz."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "İl ve ilçe listesi",
+        "tags": [
+          "İl / ilçe"
+        ]
+      }
+    },
     "/api/v1/note-series": {
       "get": {
         "operationId": "list_note_series_api_v1_note_series_get",
@@ -10664,7 +10885,7 @@
     },
     "/api/v1/parties": {
       "get": {
-        "description": "Ad, vergi no ya da şehre göre arar; `role` ile müşteri/gönderen/alıcı süzülür.",
+        "description": "Ad, vergi no, il ya da ilçe adına göre arar; `role` ile müşteri/gönderen/alıcı süzülür.",
         "operationId": "list_parties_api_v1_parties_get",
         "parameters": [
           {

@@ -65,7 +65,8 @@ class TestParties:
             headers,
             tax_number="1234567890",
             address="Gebze OSB",
-            city="Kocaeli",
+            province_code=41,
+            district_id=1338,
             email="info@gebze.example",
             is_shipper=True,
         )
@@ -172,13 +173,13 @@ class TestParties:
     ) -> None:
         account = create_account(role="OPERATOR")
         headers = login_headers(client, account)
-        party = _make_party(client, headers, city="Ankara", phone="0312")
+        party = _make_party(client, headers, province_code=6, phone="0312")
 
         # Gönderilmeyen alanlar değişmez
         patched = _data(
-            client.patch(f"{PARTIES}/{party['id']}", json={"city": "İzmir"}, headers=headers)
+            client.patch(f"{PARTIES}/{party['id']}", json={"province_code": 35}, headers=headers)
         )
-        assert (patched["city"], patched["phone"], patched["name"]) == (
+        assert (patched["province_name"], patched["phone"], patched["name"]) == (
             "İzmir",
             "0312",
             party["name"],
@@ -199,16 +200,16 @@ class TestParties:
 
         # Denetim: yalnız DEĞİŞEN alanlar yazılır
         rows = _audit_rows(engine, account.tenant_id, "PARTY_UPDATED", party["id"])
-        assert [set(r["changes"]) for r in rows] == [{"city"}, {"phone"}]
+        assert [set(r["changes"]) for r in rows] == [{"province_code"}, {"phone"}]
 
     def test_noop_patch_writes_no_audit_row(
         self, client: TestClient, engine: Engine, create_account: AccountFactory
     ) -> None:
         account = create_account(role="OPERATOR")
         headers = login_headers(client, account)
-        party = _make_party(client, headers, city="Ankara")
+        party = _make_party(client, headers, province_code=6)
         response = client.patch(
-            f"{PARTIES}/{party['id']}", json={"city": "Ankara"}, headers=headers
+            f"{PARTIES}/{party['id']}", json={"province_code": 6}, headers=headers
         )
         assert response.status_code == 200
         assert _audit_rows(engine, account.tenant_id, "PARTY_UPDATED", party["id"]) == []

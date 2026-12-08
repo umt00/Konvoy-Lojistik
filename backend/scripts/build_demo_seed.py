@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.money import q_money, q_qty
 from app.models.driver import Driver
+from app.models.location import District, Province
 from app.models.party import Party
 from app.models.tenant import Tenant
 from app.models.transport_job import TransportJob
@@ -43,9 +44,17 @@ from app.services.pricing import (
     item_description,
     line_for_job,
 )
+from scripts.build_location_migration import District as SourceDistrict
+from scripts.build_location_migration import read_source
 
 OUT = Path(__file__).resolve().parents[2] / "database" / "seeds" / "demo_seed.sql"
 UNUSABLE_HASH = "!demo-user-not-activated"  # Argon2 biçiminde değil: giriş imkânsız
+
+# İl/ilçe referans listesi (migration 024 ile aynı kaynak): (il, ilçe) adı -> kayıt.
+DISTRICTS: dict[int, SourceDistrict] = {row.code: row for row in read_source()}
+PLACES: dict[tuple[str, str], SourceDistrict] = {
+    (row.province_name, row.name): row for row in DISTRICTS.values()
+}
 
 
 class D:
@@ -224,7 +233,7 @@ def mk_party(
     vkn: str | None,
     office: str | None,
     addr: str | None,
-    city: str | None,
+    place: tuple[str, str] | None,  # (il, ilçe), listedeki adlarla
     phone: str | None,
     email: str | None,
     *,
@@ -242,7 +251,8 @@ def mk_party(
             tax_office=office,
             tax_number=vkn,
             address=addr,
-            city=city,
+            province_code=PLACES[place].province_code if place else None,
+            district_id=PLACES[place].code if place else None,
             phone=phone,
             email=email,
             is_customer=customer,
@@ -408,6 +418,18 @@ def model_of(cls: Any, row: dict[str, Any]) -> Any:
     return obj
 
 
+def party_model(row: dict[str, Any]) -> Party:
+    """Snapshot için firma nesnesi; il/ilçe adları referans listesinden bağlanır."""
+    party: Party = model_of(Party, row)
+    if row["district_id"] is not None:
+        source = DISTRICTS[row["district_id"]]
+        party.province = Province(code=source.province_code, name=source.province_name)
+        party.district = District(
+            id=source.code, province_code=source.province_code, name=source.name
+        )
+    return party
+
+
 def mk_notes(t: TenantCtx, series: dict[str, Any], specs: list[NoteSpec]) -> None:
     """Koçan numaralarını düzenleme sırasına göre (eski → yeni) dağıtır, satırları yazar."""
     ordered = sorted(specs, key=lambda s: (-s.day, s.minute))
@@ -419,8 +441,8 @@ def mk_notes(t: TenantCtx, series: dict[str, Any], specs: list[NoteSpec]) -> Non
         ss = build_snapshot(
             carrier=carrier,
             job=model_of(TransportJob, job),
-            shipper=model_of(Party, t.parties[job["shipper_id"]]),
-            receiver=model_of(Party, t.parties[job["receiver_id"]]),
+            shipper=party_model(t.parties[job["shipper_id"]]),
+            receiver=party_model(t.parties[job["receiver_id"]]),
             vehicle=model_of(Vehicle, t.vehicles[job["vehicle_id"]]),
             driver=model_of(Driver, t.drivers[job["driver_id"]]),
             dispatch_date=date(2000, 1, 1),
@@ -747,8 +769,8 @@ def anadolu() -> None:
         "Marmara Yapı Malzemeleri A.Ş.",
         "2345678901",
         "Bostancı",
-        "Barbaros Mah. Yapı Sk. No:8 Ataşehir/İstanbul",
-        "İstanbul",
+        "Barbaros Mah. Yapı Sk. No:8",
+        ("İstanbul", "Ataşehir"),
         "0216 555 02 02",
         "muhasebe@marmara-yapi.example",
         customer=True,
@@ -759,8 +781,8 @@ def anadolu() -> None:
         "Kuzey Hazır Beton Ltd. Şti.",
         "3456789012",
         "Çorlu",
-        "Sanayi Cad. No:45 Çorlu/Tekirdağ",
-        "Tekirdağ",
+        "Sanayi Cad. No:45",
+        ("Tekirdağ", "Çorlu"),
         "0282 555 03 03",
         "finans@kuzeybeton.example",
         customer=True,
@@ -772,8 +794,8 @@ def anadolu() -> None:
         "Akdeniz İnşaat Taahhüt A.Ş.",
         "4567890123",
         "Seyhan",
-        "Turhan Cemal Beriker Blv. No:101 Seyhan/Adana",
-        "Adana",
+        "Turhan Cemal Beriker Blv. No:101",
+        ("Adana", "Seyhan"),
         None,
         None,
         customer=True,
@@ -784,8 +806,8 @@ def anadolu() -> None:
         "Trakya Çimento Fabrikası A.Ş.",
         "5678901234",
         "Lüleburgaz",
-        "Fabrika Yolu 3. Km Lüleburgaz/Kırklareli",
-        "Kırklareli",
+        "Fabrika Yolu 3. Km",
+        ("Kırklareli", "Lüleburgaz"),
         "0288 555 04 04",
         None,
         shipper=True,
@@ -795,8 +817,8 @@ def anadolu() -> None:
         "Gebze Kum ve Agrega San. Tic. Ltd. Şti.",
         "6789012345",
         "Gebze",
-        "Taşocakları Mevkii Gebze/Kocaeli",
-        "Kocaeli",
+        "Taşocakları Mevkii",
+        ("Kocaeli", "Gebze"),
         "0262 555 05 05",
         None,
         shipper=True,
@@ -806,8 +828,8 @@ def anadolu() -> None:
         "Ankara Yol Yapım Şantiyesi",
         None,
         None,
-        "Eskişehir Yolu 18. Km Çankaya/Ankara",
-        "Ankara",
+        "Eskişehir Yolu 18. Km",
+        ("Ankara", "Çankaya"),
         None,
         None,
         receiver=True,
@@ -817,8 +839,8 @@ def anadolu() -> None:
         "Eski Müşteri Nakliyat Ltd. Şti.",
         "7890123456",
         "Kadıköy",
-        "Moda Cad. No:5 Kadıköy/İstanbul",
-        "İstanbul",
+        "Moda Cad. No:5",
+        ("İstanbul", "Kadıköy"),
         None,
         None,
         customer=True,
@@ -1337,8 +1359,8 @@ def ege() -> None:
         "Karşıyaka Mobilya A.Ş.",
         "9012345678",
         "Karşıyaka",
-        "Sanayi Sitesi 5. Blok Karşıyaka/İzmir",
-        "İzmir",
+        "Sanayi Sitesi 5. Blok",
+        ("İzmir", "Karşıyaka"),
         "0232 555 07 07",
         "odeme@karsiyaka-mobilya.example",
         customer=True,
@@ -1349,8 +1371,8 @@ def ege() -> None:
         "Bursa Merkez Depo",
         None,
         None,
-        "Nilüfer OSB Nilüfer/Bursa",
-        "Bursa",
+        "Nilüfer OSB",
+        ("Bursa", "Nilüfer"),
         None,
         None,
         receiver=True,

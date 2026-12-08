@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FolderOpen, Plus } from "lucide-react";
 import { Link, Navigate, Outlet, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { api, queryString } from "../api/client";
+import { placeLabel } from "../api/locations";
 import { useOffice } from "../api/office";
 import { Pagination } from "../components/Pagination";
 import { Input, Problem, SelectField } from "../components/ui";
@@ -48,7 +49,7 @@ function Cards({ kind }: { kind: CardKind }) {
     queryFn: ({ signal }) => api<Card[]>(config.route + queryString({ q, is_active: active, page, page_size: pageSize }), { token, signal }),
   });
   const columns = {
-    firmalar: ["Firma", "Şehir", "Roller"],
+    firmalar: ["Firma", "İl / ilçe", "Roller"],
     araclar: ["Plaka", "Araç tipi", "Mülkiyet"],
     soforler: ["Şoför", "Kimlik no", "Telefon"],
   }[kind];
@@ -74,7 +75,7 @@ function Cards({ kind }: { kind: CardKind }) {
           <thead><tr>{columns.map(label => <th key={label}>{label}</th>)}<th>Durum</th></tr></thead>
           <tbody>{query.data.data.map(card => <tr key={card.id}>
             <td><Link to={String(card.id)}>{cardName(card)}</Link></td>
-            {"name" in card ? <><td>{card.city ?? "—"}</td><td>{partyRoles(card) || "—"}</td></> :
+            {"name" in card ? <><td>{placeLabel(card) ?? "—"}</td><td>{partyRoles(card) || "—"}</td></> :
               "plate_number" in card ? <><td>{vehicleTypes[card.vehicle_type]}</td><td>{ownershipTypes[card.ownership_type]}</td></> :
               <><td>{card.identity_number_masked ?? "—"}</td><td>{card.phone ? `•••• ${card.phone.replace(/\D/g, "").slice(-4)}` : "—"}</td></>}
             <td><CardStatus active={card.is_active} /></td>

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api, queryString, type Schema } from "../api/client";
+import { placeLabel } from "../api/locations";
 import { canReadLedger, useOffice } from "../api/office";
 import { Pagination } from "../components/Pagination";
 import { dateLabel, Input, moneyLabel, Problem } from "../components/ui";
@@ -50,7 +51,7 @@ export function Balances() {
       {query.data && <>
         <div className="table-scroll" role="region" tabIndex={0} aria-label={customers ? "Müşteriler tablosu" : "Cari bakiyeler tablosu"}>
           <table>
-            <thead><tr><th>Müşteri</th>{customers ? <><th>Şehir</th><th>Durum</th></> :
+            <thead><tr><th>Müşteri</th>{customers ? <><th>İl / ilçe</th><th>Durum</th></> :
               <><th>Toplam borç</th><th>Toplam alacak</th><th>Bakiye</th><th>Son hareket</th></>}</tr></thead>
             <tbody>{query.data.data.map(row => "party_id" in row ? <tr key={row.party_id}>
               <td><Link to={String(row.party_id)}>{row.party_name}</Link></td>
@@ -58,7 +59,7 @@ export function Balances() {
               <td>{moneyLabel(row.balance)}<small>{balanceLabel(row.balance)}</small></td>
               <td>{dateLabel(row.last_entry_date)}</td>
             </tr> : <tr key={row.id}>
-              <td><Link to={String(row.id)}>{row.name}</Link></td><td>{row.city ?? "—"}</td>
+              <td><Link to={String(row.id)}>{row.name}</Link></td><td>{placeLabel(row) ?? "—"}</td>
               <td><span className="status">{row.is_active ? "Aktif" : "Pasif"}</span></td>
             </tr>)}</tbody>
           </table>

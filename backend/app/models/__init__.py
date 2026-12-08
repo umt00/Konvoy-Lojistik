@@ -8,6 +8,7 @@ from app.models.expense import Expense
 from app.models.invoice import Invoice
 from app.models.invoice_item import InvoiceItem
 from app.models.ledger_entry import LedgerEntry
+from app.models.location import District, Province
 from app.models.login_code import LoginCode
 from app.models.login_throttle import LoginThrottle
 from app.models.note_series import NoteSeries
@@ -23,6 +24,7 @@ __all__ = [
     "AccountToken",
     "AuditLog",
     "Base",
+    "District",
     "Driver",
     "Expense",
     "Invoice",
@@ -32,6 +34,7 @@ __all__ = [
     "LoginThrottle",
     "NoteSeries",
     "Party",
+    "Province",
     "RoleDefinition",
     "Tenant",
     "TenantOwned",

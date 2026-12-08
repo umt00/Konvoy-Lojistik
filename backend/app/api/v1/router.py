@@ -19,6 +19,7 @@ from app.api.v1 import (
     expenses,
     invoices,
     ledger,
+    locations,
     note_series,
     parties,
     party_ledger,
@@ -36,6 +37,7 @@ api_v1_router.include_router(users.router)
 api_v1_router.include_router(audit.router)
 api_v1_router.include_router(party_ledger.router)  # sabit yollar (/parties/balances) ÖNCE
 api_v1_router.include_router(parties.router)
+api_v1_router.include_router(locations.router)
 api_v1_router.include_router(vehicles.router)
 api_v1_router.include_router(drivers.router)
 api_v1_router.include_router(note_series.router)
