@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.core.context import RequestContext
 from app.core.db_errors import translate_db_errors
+from app.core.envelope import ErrorDetail
+from app.core.errors import AppError, ErrorCode
 from app.core.permissions import Permission
 from app.models.party import Party
 from app.repositories.party_repository import PartyRepository, PartyRole
@@ -40,6 +42,23 @@ _FIELDS = (
 
 def _values(party: Party) -> dict[str, Any]:
     return {field: getattr(party, field) for field in _FIELDS}
+
+
+_ROLES = ("is_customer", "is_shipper", "is_receiver")
+
+
+def _require_role(values: dict[str, Any]) -> None:
+    """Firma en az bir rol taşımalı (müşteri, gönderen ya da alıcı).
+
+    Rolsüz firma sefer, fatura ve caride hiçbir yerde seçilemez; yalnızca liste kirletir.
+    Veritabanında `CK_parties_role` (migration 021) aynı kuralı son savunma olarak tutar.
+    """
+    if not any(values[role] for role in _ROLES):
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR,
+            "Firma için en az bir rol seçilmeli: müşteri, gönderen ya da alıcı.",
+            [ErrorDetail(field=role, rule="party_role_required") for role in _ROLES],
+        )
 
 
 def _out(party: Party) -> PartyOut:
@@ -78,6 +97,7 @@ class PartyService:
 
     def create(self, ctx: RequestContext, data: PartyCreate) -> PartyOut:
         require(ctx, Permission.MASTER_WRITE)
+        _require_role(data.model_dump())
         with translate_db_errors(), self._session.begin():
             party = PartyRepository(self._session, ctx.tenant_id).add(
                 Party(created_by=ctx.user_id, **data.model_dump())
@@ -102,6 +122,7 @@ class PartyService:
             before = _values(party)
             for field, value in data.model_dump(exclude_unset=True).items():
                 setattr(party, field, value)
+            _require_role(_values(party))  # birleşik son durum; flush'tan önce
             self._session.flush()
             changes = diff(before, _values(party))
             if changes:  # değişiklik yoksa iz de yazılmaz (gürültü olmasın)

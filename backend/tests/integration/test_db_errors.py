@@ -73,8 +73,8 @@ class TestRealMessages:
     def test_filtered_unique_index_2601_maps_to_field(self, engine: Engine) -> None:
         """UX_parties_tenant_tax_number filtreli indeks: farklı mesaj biçimi (2601)."""
         insert_party = (
-            "INSERT INTO dbo.parties (tenant_id, name, tax_number) "
-            "SELECT id, 'Firma', '9876543210' FROM dbo.tenants WHERE code = :code"
+            "INSERT INTO dbo.parties (tenant_id, name, tax_number, is_customer) "
+            "SELECT id, 'Firma', '9876543210', 1 FROM dbo.tenants WHERE code = :code"
         )
         code = f"P{_suffix()}"
         error = _capture(

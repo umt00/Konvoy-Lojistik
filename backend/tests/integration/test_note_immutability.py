@@ -197,4 +197,7 @@ def test_numbering_and_identity_columns_are_protected(
             text(f"UPDATE dbo.transport_notes SET {column} = :v WHERE id = :i"),
             {"v": new_value[column], "i": ids["note"]},
         )
-    assert "50010" in str(caught.value.orig)
+    # series_code (migration 021'den beri) koçanla bileşik FK'ye bağlı: FK trigger'dan ÖNCE
+    # reddeder. Trigger koruması yapısal testle (trigger metninde geçiyor mu) ayrıca doğrulanır.
+    expected = "FK_transport_notes_series_code" if column == "series_code" else "50010"
+    assert expected in str(caught.value.orig)

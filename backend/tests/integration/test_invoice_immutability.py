@@ -170,7 +170,11 @@ class TestInvoiceTrigger:
     @pytest.mark.parametrize("column", sorted(INVOICE_CHANGES))
     def test_issued_invoice_columns_are_frozen(self, fx: Fixture, column: str) -> None:
         value = INVOICE_CHANGES[column]
-        with pytest.raises(DBAPIError, match="50011"):
+        # customer_id (migration 021'den beri) cari borç satırının bileşik FK'sine bağlı: kesilmiş
+        # faturanın borç satırı olduğundan FK trigger'dan ÖNCE reddeder. Trigger koruması
+        # yapısal testle (trigger metninde geçiyor mu) ayrıca doğrulanır.
+        expected = "FK_ledger_entries_invoice_party" if column == "customer_id" else "50011"
+        with pytest.raises(DBAPIError, match=expected):
             fx.sql(f"UPDATE invoices SET {column} = {value} WHERE id = :i", i=fx.issued["id"])
 
     def test_issued_invoice_may_receive_the_official_number(self, fx: Fixture) -> None:

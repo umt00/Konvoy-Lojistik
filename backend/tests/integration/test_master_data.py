@@ -118,14 +118,20 @@ class TestParties:
         _make_party(client, a, tax_number="9876543210")
 
         duplicate = client.post(
-            PARTIES, json={"name": "Aynı VKN", "tax_number": "9876543210"}, headers=a
+            PARTIES,
+            json={"name": "Aynı VKN", "tax_number": "9876543210", "is_customer": True},
+            headers=a,
         )
         assert duplicate.status_code == 422
         detail = duplicate.json()["error"]["details"][0]
         assert (detail["field"], detail["rule"]) == ("tax_number", "unique")
 
         # Başka şirkette aynı VKN serbest (benzersizlik tenant içindir)
-        other = client.post(PARTIES, json={"name": "Diğer", "tax_number": "9876543210"}, headers=b)
+        other = client.post(
+            PARTIES,
+            json={"name": "Diğer", "tax_number": "9876543210", "is_customer": True},
+            headers=b,
+        )
         assert other.status_code == 201
 
     def test_tenant_id_in_body_is_rejected_not_ignored(
@@ -532,7 +538,7 @@ class TestDrivers:
 # ======================================================== yetki matrisi (BR-SEC-03)
 
 WRITE_BODIES: dict[str, dict[str, Any]] = {
-    PARTIES: {"name": "Yetki Testi"},
+    PARTIES: {"name": "Yetki Testi", "is_customer": True},
     VEHICLES: {"plate_number": "34YT001", "vehicle_type": "TRUCK", "ownership_type": "OWNED"},
     DRIVERS: {"full_name": "Yetki Testi"},
 }
