@@ -1,6 +1,6 @@
 # ERD: FTL Platformu (otomatik üretildi)
 
-> Kaynak: `ftl` veritabanının katalog görünümleri, 21 migration uygulanmış.
+> Kaynak: `ftl` veritabanının katalog görünümleri, 23 migration uygulanmış.
 > Bu dosyayı elle düzenleme. Yeniden üret: `scripts/generate_erd.py`.
 > Tarayıcıda görmek için: `erd.html` dosyasını aç.
 
@@ -37,6 +37,7 @@ erDiagram
     users |o--o{ transport_notes : last_printed_by
     note_series ||--o{ transport_notes : series_id
     note_series ||--o{ transport_notes : series_id
+    roles ||--o{ users : role
     account_tokens {
         bigint id PK
         bigint tenant_id FK
@@ -199,6 +200,12 @@ erDiagram
         datetime2 created_at
         bigint created_by FK "null"
     }
+    roles {
+        nvarchar_20 code PK
+        nvarchar_50 name_tr UK
+        nvarchar_200 description
+        tinyint sort_order
+    }
     tenants {
         bigint id PK
         nvarchar_20 code UK
@@ -291,7 +298,7 @@ erDiagram
         nvarchar_254 email UK
         nvarchar_255 password_hash
         nvarchar_150 full_name
-        nvarchar_20 role
+        nvarchar_20 role FK
         bit is_active
         datetime2 last_login_at "null"
         datetime2 created_at
@@ -369,6 +376,7 @@ erDiagram
 | transport_notes | tenant_id, series_id, series_code | note_series | required |
 | transport_notes | tenant_id | tenants | required |
 | users | tenant_id, created_by | users | optional |
+| users | role | roles | required |
 | users | tenant_id | tenants | required |
 | vehicles | tenant_id, created_by | users | optional |
 | vehicles | tenant_id | tenants | required |

@@ -165,6 +165,20 @@ def test_migration_ledger_is_read_only_for_the_app(app_login: AppLogin) -> None:
         )
 
 
+# Referans tabloları (023+): uygulama okur, değiştiremez.
+REFERENCE_TABLES = {"roles": "code"}
+
+
+@pytest.mark.parametrize("table", sorted(REFERENCE_TABLES))
+def test_reference_tables_are_read_only_for_the_app(app_login: AppLogin, table: str) -> None:
+    key = REFERENCE_TABLES[table]
+    with app_login.connect() as connection:
+        assert connection.cursor().execute(f"SELECT COUNT(*) FROM dbo.{table}").fetchone()[0] > 0
+        denied(connection, f"UPDATE dbo.{table} SET {key} = {key}")
+        denied(connection, f"DELETE FROM dbo.{table}")
+        denied(connection, f"INSERT INTO dbo.{table} ({key}) SELECT TOP 1 {key} FROM dbo.{table}")
+
+
 @pytest.mark.parametrize(
     "statement",
     [

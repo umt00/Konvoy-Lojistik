@@ -12,6 +12,7 @@ from app.models.login_code import LoginCode
 from app.models.login_throttle import LoginThrottle
 from app.models.note_series import NoteSeries
 from app.models.party import Party
+from app.models.role_definition import RoleDefinition
 from app.models.tenant import Tenant
 from app.models.transport_job import TransportJob
 from app.models.transport_note import TransportNote, TransportNoteEvent
@@ -31,6 +32,7 @@ __all__ = [
     "LoginThrottle",
     "NoteSeries",
     "Party",
+    "RoleDefinition",
     "Tenant",
     "TenantOwned",
     "TransportJob",
