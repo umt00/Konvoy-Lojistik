@@ -60,7 +60,7 @@
 | TEST-01 Gerçek veritabanı | ✅ | Testler gerçek SQL Server'a karşı (`tests/integration`). | — |
 | TEST-04 Test kalitesi | ✅ | Hata kodu + alan doğrulanıyor; mutasyon analizi her fazda elle. | — |
 | TEST-05 Zaman deterministik | ✅ | `today_istanbul(now=...)` parametreli. Saat kaydırma koşusu yok (CI askıda). | — |
-| CI-01..03 Korumalı dal, bağımlılık ve secret taraması | ❌ | CI askıda (Lead kararı 2026-12-03, 2026-12-05'te teyit). | H |
+| CI-01..03 Korumalı dal, bağımlılık ve secret taraması | ❌ | CI askıda (karar 2026-12-03, 2026-12-05'te teyit). | H |
 | INFRA-01 Container sertleştirme | ✅ | `backend/Dockerfile`: `USER appuser`, `HEALTHCHECK`, `uv sync --frozen --no-dev`. | — |
 | INFRA-02 TLS ve ağ | ⚠️ | Caddy otomatik HTTPS; DB portu dışarı kapalı. DB bağlantısı `TrustServerCertificate=yes`. | I |
 | BCK-01 Yedek ve geri yükleme denenir | ❌ | `deploy/backup.sh`, `restore.sh` var, hiç denenmedi. | I |
@@ -83,7 +83,7 @@
 | PROC-04 Olay müdahale planı | ✅ | `docs/olay-mudahale-plani.md`: hesap ele geçirme, şirket, JWT/DB/SMTP sırrı sızması, veri kaybı, şirketler arası sızıntı, KVKK 72 saat. Komutlar: `revoke_sessions.py`, `set_tenant_limits.py --deactivate` (şirketi kapatır, oturumları düşürür), `restore.sh`. Tatbikat adım I'da. | H |
 
 ## Plan adımları
-* **C** ~~Oturum iptali~~ BİTTİ (5 Aralık): `token_version`, logout, refresh, `revoke_sessions.py`; token ömrü 120 dk + 10 saat oturum (Lead kararı: seçenek 1).
+* **C** ~~Oturum iptali~~ BİTTİ (5 Aralık): `token_version`, logout, refresh, `revoke_sessions.py`; token ömrü 120 dk + 10 saat oturum (karar: seçenek 1).
 * **D** Güvenilir proxy listesi ile gerçek istemci IP'si. **BİTTİ.**
 * **E** Güvenlik başlıkları (API + Caddy), Caddy gövde sınırı. **BİTTİ.**
 * **F** Tehlikeli betiklere ortam koruması, `APP_ENV` varsayılanının kaldırılması. **BİTTİ.**

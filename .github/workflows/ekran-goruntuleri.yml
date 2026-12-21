@@ -1,0 +1,74 @@
+# Demo verisiyle gerçek sistemi (SQL Server + API + arayüz) kurar ve ekran görüntüsü alır.
+# Yalnızca elle çalışır. Sonuç `ekran-goruntuleri` dalına yazılır.
+name: Ekran görüntüleri
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Geçici parolalar ve .env
+        run: |
+          echo "MSSQL_SA_PASSWORD=Kv$(openssl rand -hex 12)Aa1" >> "$GITHUB_ENV"
+          echo "DEMO_PASSWORD=Vitrin-$(openssl rand -hex 8)" >> "$GITHUB_ENV"
+          cp .env.example .env
+          sed -i -E \
+            -e 's/^MFA_ENABLED=.*/MFA_ENABLED=false/' \
+            -e 's/^AI_ENABLED=.*/AI_ENABLED=false/' \
+            -e "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" \
+            .env
+
+      - name: Veritabanı ve posta
+        run: |
+          sed -i -E "s/^MSSQL_SA_PASSWORD=.*/MSSQL_SA_PASSWORD=$MSSQL_SA_PASSWORD/" .env
+          docker compose up -d --wait db mail
+
+      - name: Migration, demo verisi, demo kullanıcıları
+        run: |
+          docker compose build api
+          docker compose run --rm --no-deps api python scripts/migrate.py
+          docker compose exec -T db /opt/mssql-tools18/bin/sqlcmd -C -I -b -S localhost -U sa \
+            -P "$MSSQL_SA_PASSWORD" -d ftl -i /dev/stdin < database/seeds/demo_seed.sql
+          docker compose run --rm --no-deps -e DEMO_PASSWORD api python scripts/demo_users.py
+          docker compose up -d --wait api
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Arayüz
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          nohup npm run dev -- --host 127.0.0.1 --port 5173 --strictPort > /tmp/web.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:5173/ > /dev/null && break; sleep 1; done
+
+      - name: Ekran görüntüleri
+        working-directory: frontend
+        run: node scripts/ekran-goruntuleri.mjs
+
+      - name: Dala yaz
+        if: always()
+        run: |
+          ls -la docs/ekran-goruntuleri || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B ekran-goruntuleri
+          git add docs/ekran-goruntuleri
+          git commit -m "docs: demo verisiyle ekran görüntüleri"
+          git push -f origin ekran-goruntuleri
+
+      - name: Hata ayıklama kayıtları
+        if: failure()
+        run: |
+          docker compose logs --tail=200 api db
+          tail -100 /tmp/web.log || true
