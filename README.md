@@ -14,6 +14,8 @@
 
 </div>
 
+<p align="center"><img src="docs/ekran-goruntuleri/02-pano.png" alt="Konvoy operasyon panosu" width="900"></p>
+
 ---
 
 ## Konvoy nedir?
@@ -30,6 +32,40 @@ tüm akışı yönetir.
 - Excel'de tutulan, tutarsızlaşan cari hesaplar
 
 > **Durum:** Ürün tamamlandı ve demo verisiyle çalışır durumda. Canlıya alınmadı.
+
+## Ekran görüntüleri
+
+<table>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/03-seferler.png" alt="Seferler: durum, müşteri, araç ve tarih"><br><sub>Seferler: durum, müşteri, araç ve tarih</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/07-irsaliye-detay.png" alt="İrsaliye: belge bilgileri ve baskı geçmişi"><br><sub>İrsaliye: belge bilgileri ve baskı geçmişi</sub></td></tr>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/09-irsaliye-baski.png" alt="Matbu baskı: numara uyarısı, kalibrasyon, baskı sonucu"><br><sub>Matbu baskı: numara uyarısı, kalibrasyon, baskı sonucu</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/10-faturalar.png" alt="Faturaya hazır seferler ve toplu fiyatlama"><br><sub>Faturaya hazır seferler ve toplu fiyatlama</sub></td></tr>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/11-fatura-detay.png" alt="Fatura: KDV, tevkifat, ödenecek tutar"><br><sub>Fatura: KDV, tevkifat, ödenecek tutar</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/14-cari-ekstre.png" alt="Cari ekstre: yürüyen bakiye, ters kayıt, tahsilat"><br><sub>Cari ekstre: yürüyen bakiye, ters kayıt, tahsilat</sub></td></tr>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/15-giderler.png" alt="Araç giderleri"><br><sub>Araç giderleri</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/24-ikinci-sirket-panosu.png" alt="İkinci şirket: yalnız kendi verisini görür"><br><sub>İkinci şirket: yalnız kendi verisini görür</sub></td></tr>
+</table>
+
+<details>
+<summary><b>Tüm ekran görüntüleri</b></summary>
+
+<table>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/01-giris.png" alt="Giriş"><br><sub>Giriş</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/04-sefer-detay.png" alt="Sefer detayı"><br><sub>Sefer detayı</sub></td></tr>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/05-irsaliye-taslagi.png" alt="Taslak sefer"><br><sub>Taslak sefer</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/23-yeni-sefer-formu.png" alt="Yeni sefer formu (operatör)"><br><sub>Yeni sefer formu (operatör)</sub></td></tr>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/06-irsaliyeler.png" alt="İrsaliye listesi"><br><sub>İrsaliye listesi</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/08-iptal-edilen-irsaliye.png" alt="Bozulan form: gerekçeli iptal"><br><sub>Bozulan form: gerekçeli iptal</sub></td></tr>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/12-iptal-edilen-fatura.png" alt="İptal edilen fatura"><br><sub>İptal edilen fatura</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/13-cariler.png" alt="Cari bakiyeler"><br><sub>Cari bakiyeler</sub></td></tr>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/16-firmalar.png" alt="Firma kartları"><br><sub>Firma kartları</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/17-araclar.png" alt="Araç kartları"><br><sub>Araç kartları</sub></td></tr>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/18-soforler.png" alt="Şoför kartları (kişisel veri maskeli)"><br><sub>Şoför kartları (kişisel veri maskeli)</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/19-irsaliye-kocanlari.png" alt="İrsaliye koçanları"><br><sub>İrsaliye koçanları</sub></td></tr>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/20-kullanicilar.png" alt="Kullanıcılar ve roller"><br><sub>Kullanıcılar ve roller</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/21-denetim-kaydi.png" alt="Denetim kaydı"><br><sub>Denetim kaydı</sub></td></tr>
+<tr><td width="50%"><img src="docs/ekran-goruntuleri/22-sirket-profili.png" alt="Şirket profili"><br><sub>Şirket profili</sub></td><td width="50%"><img src="docs/ekran-goruntuleri/02-pano.png" alt="Operasyon panosu"><br><sub>Operasyon panosu</sub></td></tr>
+</table>
+
+<p align="center">
+<img src="docs/ekran-goruntuleri/25-mobil-pano.png" alt="Telefonda pano" width="260">&nbsp;&nbsp;
+<img src="docs/ekran-goruntuleri/26-mobil-irsaliyeler.png" alt="Telefonda irsaliyeler" width="260"><br>
+<sub>Telefon görünümü</sub>
+</p>
+
+</details>
+
+Görüntüler kurgusal demo verisiyle çalışan gerçek sistemden (SQL Server + API + arayüz) alınır.
+Hepsi tek komutla yeniden üretilebilir: [`.github/workflows/ekran-goruntuleri.yml`](.github/workflows/ekran-goruntuleri.yml)
 
 ## Uçtan uca akış
 
